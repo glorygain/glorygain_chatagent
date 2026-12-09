@@ -1,0 +1,129 @@
+import { BRAND, HQ_LOGO_URL } from './brand-icon'
+import { AUTO_AGENT_PROMPT } from './default-prompt'
+
+const env = (k: string, d = '') => (process.env[k] ?? '').trim() || d
+const bool = (k: string, d = true) => { const v = env(k).toLowerCase(); return v === '' ? d : !['false', '0', 'no', 'off'].includes(v) }
+const num = (k: string, d: number) => { const n = Number(env(k)); return Number.isFinite(n) && n > 0 ? n : d }
+
+export const WIDGET_PHRASES = {
+  confirmation: 'Thank you! Your request has been sent to our support team. We will be in touch soon.',
+  declined: 'No problem. Feel free to keep talking.',
+} as const
+export type SpeakPhrase = 'greeting' | keyof typeof WIDGET_PHRASES
+
+export const VOICE_MODE_INSTRUCTION =
+  'The visitor is talking with you out loud in voice mode, and your reply will be spoken. Reply in short, natural spoken sentences. Do not use markdown, lists, links or emojis.'
+
+export function greetingToSpeech(html: string) {
+  return html.replace(/<br\s*\/?>/gi, ' ').replace(/<\/(p|div)>/gi, ' ').replace(/<[^>]*>/g, '')
+    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .replace(/\*\*|__/g, '').replace(/\s+/g, ' ').trim()
+}
+const agentName = (title: string) => { const t = title.trim(); return !t ? 'Assistant' : t === t.toUpperCase() ? t.charAt(0) + t.slice(1).toLowerCase() : t }
+
+export const PUBLIC_KEY_RE = /^pk_[A-Za-z0-9_-]{10,40}$/
+
+export function settings() {
+  const businessName = env('BUSINESS_NAME', 'GloryGain')
+  const prompt = (env('AGENT_PROMPT') || AUTO_AGENT_PROMPT).replaceAll('{{SUPPORT_EMAIL}}', env('SUPPORT_EMAIL', 'support@glorygain.com'))
+  return {
+    widgetKey: env('WIDGET_KEY'),
+    businessName,
+    prompt,
+    knowledge: env('AGENT_KNOWLEDGE'),
+    knowledgeUrl: env('AGENT_KNOWLEDGE_URL'),
+    llmModel: env('LLM_MODEL', 'claude-haiku-5-5'),
+    maxTokens: num('LLM_MAX_TOKENS', 300),
+    ttsModel: env('TTS_MODEL', 'eleven_flash_v2_5'),
+    sttModel: env('STT_MODEL', 'scribe_v2'),
+    sttLanguage: env('STT_LANGUAGE'),
+    ttsVoice: env('ELEVENLABS_VOICE_ID'),
+    // browser (default, free): the visitor's own browser listens and speaks; no voice API is called.
+    // elevenlabs: premium server voice; the browser voice still takes over whenever it is slow or fails.
+    voiceProvider: env('VOICE_PROVIDER', 'browser').toLowerCase() === 'elevenlabs' ? 'elevenlabs' as const : 'browser' as const,
+    ttsTimeoutMs: Math.min(15000, Math.max(1500, num('TTS_TIMEOUT_MS', 3000))),
+    rateLimit: num('RATE_LIMIT_PER_MINUTE', 20),
+    // Shopify (orders + live store knowledge). Secrets are read only on the server.
+    shopDomain: env('SHOPIFY_STORE_DOMAIN').toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, ''),
+    shopClientId: env('SHOPIFY_CLIENT_ID'),
+    shopClientSecret: env('SHOPIFY_CLIENT_SECRET'),
+    shopAdminToken: env('SHOPIFY_ADMIN_ACCESS_TOKEN'), // only for an older admin-created custom app
+    shopApiVersion: env('SHOPIFY_API_VERSION', '2026-10'),
+    orderLookup: bool('ORDER_LOOKUP_ENABLED'),
+    storeKnowledge: bool('STORE_KNOWLEDGE_ENABLED'),
+    supportEmail: env('SUPPORT_EMAIL', 'support@glorygain.com'),
+    leadMode: env('LEAD_MODE', 'support') === 'sales' ? 'sales' as const : 'support' as const,
+    allowedDomains: env('ALLOWED_DOMAINS').split(/[\s,;]+/).map((d) => d.toLowerCase().replace(/^[a-z][a-z0-9+.-]*:\/\//, '').split(/[/?#]/)[0].replace(/:\d+$/, '')).filter(Boolean),
+    greeting: env('WIDGET_GREETING', "Hi! I'm the GloryGain assistant. Ask me about your order, our supplements, shipping or returns. To check an order, have your order number and email ready."),
+    voiceEnabled: bool('VOICE_ENABLED'),
+    chatEnabled: bool('CHAT_ENABLED'),
+  }
+}
+
+/** The exact public config object the widget script reads (same shape as the dashboard platform's /config endpoint). */
+/** True only when the premium server voice is chosen AND fully configured. */
+export function serverVoiceReady(): boolean {
+  const s = settings()
+  return s.voiceProvider === 'elevenlabs' && !!(process.env.ELEVENLABS_API_KEY ?? '').trim() && /^[A-Za-z0-9]{10,40}$/.test(s.ttsVoice.trim())
+}
+
+/** baseUrl = this app's public origin, so the default logo resolves on the store's pages too. */
+export function publicConfig(baseUrl = '') {
+  const s = settings()
+  const title = env('WIDGET_TITLE', 'GloryGain')
+  const logoBg = env('WIDGET_LOGO_BG_COLOR', '#1A1A1A'), logo = env('WIDGET_LOGO_COLOR', BRAND)
+  // The GloryGain icon, high quality (550 x 416, transparent): cropped by Shopify's image server from the store's own logo file,
+  // so it is always the original artwork. If it cannot load, the widget falls back to the small copy hosted with this app.
+  const logoFallbackUrl = `${env('PUBLIC_APP_URL', baseUrl).replace(/\/+$/, '')}/brand/glorygain-icon.webp`
+  const logoUrl = env('WIDGET_LOGO_URL', HQ_LOGO_URL)
+  return {
+    title,
+    agentName: env('WIDGET_AGENT_NAME') || agentName(title),
+    subtitle: env('WIDGET_SUBTITLE', 'Customer support'),
+    greeting: s.greeting,
+    guideText: env('WIDGET_GUIDE_TEXT', 'Would you like to converse in<br>Chat or Voice mode?'),
+    accent: env('WIDGET_ACCENT_COLOR', BRAND),
+    position: env('WIDGET_POSITION', 'right') === 'left' ? 'left' : 'right',
+    font: env('WIDGET_FONT', 'Montserrat'),
+    headingFont: env('WIDGET_HEADING_FONT', 'Playfair Display'),
+    subFont: env('WIDGET_SUBTITLE_FONT', 'Montserrat'),
+    titleCase: env('WIDGET_TITLE_CASE', 'none') === 'uppercase' ? 'uppercase' : 'none',
+    titleColor: env('WIDGET_TITLE_COLOR', BRAND),
+    topbarColor: env('WIDGET_TOPBAR_COLOR', '#1A1A1A'),
+    userBubbleColor: env('WIDGET_USER_BUBBLE_COLOR', '#F7E3C0'),
+    assistantBubbleColor: env('WIDGET_ASSISTANT_BUBBLE_COLOR', '#F7F3EA'),
+    textColor: env('WIDGET_TEXT_COLOR', '#1A1A1A'),
+    logoUrl: logoUrl,
+    logoFallbackUrl,
+    logoPlain: true, // the logo is shown exactly as provided: transparent, uncropped, no tile behind it
+    poweredByName: env('WIDGET_POWERED_BY_NAME', 'GloryGain'),
+    contactTeam: env('WIDGET_CONTACT_TEAM', 'the GloryGain team'),
+    // Voice screen animation: volt = ring of bars that moves with the voice around the GloryGain icon; classic = the original
+    voiceAnimation: env('WIDGET_VOICE_ANIMATION', 'volt') === 'classic' ? 'classic' : 'volt',
+    voiceStageColor: env('WIDGET_VOICE_STAGE_COLOR', '#F7F1E4'),
+    voiceRingColor: env('WIDGET_VOICE_RING_COLOR', BRAND),
+    voiceDiscColor: env('WIDGET_VOICE_DISC_COLOR', 'none'), // none = no disc: the logo sits in the ring on its own
+    voiceLogoColor: env('WIDGET_VOICE_LOGO_COLOR', BRAND),
+    closeButtonColor: env('WIDGET_CLOSE_BUTTON_COLOR', BRAND), // solid background of the launcher's close (X) state
+    voiceIconPath: env('WIDGET_VOICE_ICON_PATH', ''), // empty = the logo image (WIDGET_LOGO_URL) is shown in the ring
+    poweredByUrl: env('WIDGET_POWERED_BY_URL', 'https://glorygain.com'),
+    iconUrls: { visualizer: logoUrl },
+    animation: { codeVersion: '' },
+    starterIconColor: '', dictateIconColor: '', voiceStatusColor: '', voiceFootColor: '', startFootColor: '', chatFootColor: '',
+    logoColor: logo, logoBgColor: logoBg, chatIconColor: '', voiceIconColor: '', sendIconColor: env('WIDGET_SEND_ICON_COLOR', BRAND), inputColor: '',
+    popupText: env('WIDGET_POPUP_TEXT', 'Questions about your order? Ask me!'),
+    startTitle: env('WIDGET_START_TITLE', 'Hello!'),
+    startLead: env('WIDGET_START_LEAD', "I'm your GloryGain assistant, how can I help?"),
+    fallbackVoice: env('WIDGET_BROWSER_VOICE', 'auto'), // auto | female|en-US | male|en-US | a voice name
+    retentionHours: 24,
+    messageFontSize: num('WIDGET_MESSAGE_FONT_SIZE', 16),
+    topbarFontSize: num('WIDGET_TITLE_FONT_SIZE', 28),
+    iconSize: 34,
+    language: s.sttLanguage,
+    voiceEnabled: s.voiceEnabled,
+    serverVoice: serverVoiceReady(), // false: the widget uses the browser voice straight away, without asking the server
+    serverStt: serverVoiceReady(),   // false: never record audio for the server; browsers without speech recognition get chat only
+    chatEnabled: s.chatEnabled,
+    phrases: WIDGET_PHRASES,
+  }
+}

@@ -1,0 +1,332 @@
+3a4,10
+>  * GloryGain build: identical behaviour and layout. Only additions (all optional config keys, defaults = original look):
+>  *   headingFont / subFont / titleCase  -> fonts of the title, "Hello!" and subtitle (were fixed to Bebas Neue / DM Sans)
+>  *   poweredByName / poweredByUrl       -> the "Powered by" line on the Start, Chat and Voice screens ("" hides it)
+>  *   serverVoice / serverStt (false)    -> free setup: the browser's own voice speaks at once and the browser listens;
+>  *                                         audio is never sent to a server that cannot transcribe it
+>  *   + a 2.5 s watchdog: server audio that has not started playing is replaced by the browser voice
+>  *
+179c186
+<       ".lb-art{display:block;width:100%;height:100%;overflow:visible}",
+---
+>       ".lb-art{display:block;width:100%;height:100%;overflow:visible}.lb-area.plain .lb-shadow{display:none}.lb-area.plain .lb-plain{filter:drop-shadow(0 3px 5px rgba(0,0,0,.28))}",
+262c269
+<       area.classList.add("lb-area"); area.classList.toggle("left", side === "left");
+---
+>       area.classList.add("lb-area"); area.classList.toggle("left", side === "left"); area.classList.toggle("plain", !!(logo && o.plain));
+273c280,282
+<       var art = logo
+---
+>       var art = logo && o.plain
+>         ? '<g id="boltg"><image class="lb-plain" href="' + logo.replace(/&/g, "&amp;").replace(/"/g, "&quot;") + '" x="2" y="2" width="60" height="60" preserveAspectRatio="xMidYMid meet"/></g><rect id="bgf" width="64" height="64" rx="12.5" fill="#fff" opacity="0"/>'
+>         : logo
+282c291
+<         '<g id="xg" opacity="0">' + (logo ? '<rect width="64" height="64" rx="12.5" fill="rgba(0,0,0,.45)"/>' : "") + '<path d="M21 21l22 22M43 21 21 43" stroke="' + (logo ? "#FFFFFF" : C.bolt) + '" stroke-width="5.2" stroke-linecap="round" fill="none"/></g>' +
+---
+>         '<g id="xg" opacity="0">' + (logo || o.closeBg ? '<rect width="64" height="64" rx="12.5" fill="' + (o.closeBg || "#1A1A1A") + '"/>' : "") + '<path d="M21 21l22 22M43 21 21 43" stroke="' + (o.closeBg ? onColor(o.closeBg) : logo ? "#FFFFFF" : C.bolt) + '" stroke-width="5.2" stroke-linecap="round" fill="none"/></g>' +
+284a294,295
+>       var plainImg = btn.querySelector("image.lb-plain");
+>       if (plainImg && o.fallback) plainImg.addEventListener("error", function once() { plainImg.removeEventListener("error", once); plainImg.setAttribute("href", o.fallback); });
+547a559,561
+>       closeBg: solid(c.closeButtonColor, "#FFFFFF"),
+>       plain: !!c.logoPlain,
+>       fallback: c.logoFallbackUrl || "",   // solid background of the open launcher (the X); "" = the original look
+586a601
+>     ".avatar.plain img{object-fit:contain;border-radius:0;background:none}",
+588,589c603,605
+<     ".header-name{font-family:'Bebas Neue',sans-serif;font-weight:400;text-transform:uppercase;font-size:var(--cw-title-size);color:var(--cw-title);letter-spacing:.5px;line-height:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+<     ".header-sub{font-family:'DM Sans',sans-serif;font-weight:200;font-size:16px;color:var(--cw-title);opacity:.7;letter-spacing:.2px;margin-top:3px;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+---
+>     ".header-name{font-family:var(--cw-head-font,'Bebas Neue'),sans-serif;font-weight:var(--cw-head-weight,400);text-transform:var(--cw-title-case,uppercase);font-size:var(--cw-title-size);color:var(--cw-title);letter-spacing:.5px;line-height:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+>     ".header-sub{font-family:var(--cw-sub-font,'DM Sans'),sans-serif;font-weight:var(--cw-sub-weight,200);font-size:16px;color:var(--cw-title);opacity:.7;letter-spacing:.2px;margin-top:3px;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+>     "@media (max-width:480px){.header-name{font-size:calc(var(--cw-title-size) * .78)}.header-sub{font-size:13px}}",
+617c633
+<     ".start-title{font-family:'Bebas Neue',sans-serif;font-weight:400;font-size:66px;line-height:1;letter-spacing:.5px;color:#1A1A1A;margin:0}",
+---
+>     ".start-title{font-family:var(--cw-head-font,'Bebas Neue'),sans-serif;font-weight:var(--cw-head-weight,400);font-size:66px;line-height:1;letter-spacing:.5px;color:#1A1A1A;margin:0}",
+623,624c639,640
+<     "@media (hover:hover){.start-choice:not(:disabled):hover{transform:scale(1.14);background:var(--cw-topbar-24);box-shadow:0 10px 26px var(--cw-icon-18)}}",
+<     ".start-choice:not(:disabled):focus-visible{transform:scale(1.14);background:var(--cw-topbar-24);box-shadow:0 10px 26px var(--cw-icon-18);outline:none}",
+---
+>     "@media (hover:hover){.start-choice:not(:disabled):hover{transform:scale(1.14);background:var(--cw-choice-hover,var(--cw-topbar-24));box-shadow:0 10px 26px var(--cw-icon-18)}}",
+>     ".start-choice:not(:disabled):focus-visible{transform:scale(1.14);background:var(--cw-choice-hover,var(--cw-topbar-24));box-shadow:0 10px 26px var(--cw-icon-18);outline:none}",
+661a678
+>     ".start-choice>span:last-child{color:var(--cw-choice-text,inherit)}",
+682c699
+<     ".msg.assistant .msg-avatar{background:var(--cw-primary);color:var(--cw-on-primary);font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:21px}",
+---
+>     ".msg.assistant .msg-avatar{background:var(--cw-primary);color:var(--cw-on-primary);font-family:var(--cw-head-font,'Barlow Condensed'),sans-serif;font-weight:700;font-size:21px}",
+683a701
+>     ".msg.assistant .msg-avatar.plain{background:none;border-radius:0}.msg-avatar.plain img{width:36px;height:36px;object-fit:contain;display:block}",
+760c778
+<       '      <div class="voice-foot">Powered by <a href="https://closergrowth.ai" target="_blank" rel="noopener">Closer</a></div>' +
+---
+>       '      <div class="voice-foot" data-pb>Powered by <a href="https://closergrowth.ai" target="_blank" rel="noopener">Closer</a></div>' +
+773c791
+<       '      <div class="start-foot">Powered by <a href="https://closergrowth.ai" target="_blank" rel="noopener">Closer</a></div>' +
+---
+>       '      <div class="start-foot" data-pb>Powered by <a href="https://closergrowth.ai" target="_blank" rel="noopener">Closer</a></div>' +
+793c811
+<       '    <div class="footer-note" id="footer-note">Powered by <a href="https://closergrowth.ai" target="_blank" rel="noopener">Closer</a></div>' +
+---
+>       '    <div class="footer-note" id="footer-note" data-pb>Powered by <a href="https://closergrowth.ai" target="_blank" rel="noopener">Closer</a></div>' +
+875c893,903
+<       c.voiceEnabled = raw.voiceEnabled !== false;                 // false = the plan has no voice; Chat only
+---
+>       c.voiceEnabled = raw.voiceEnabled !== false;
+>       c.serverVoice = raw.serverVoice !== false;                   // false = free setup: browser voice, no /speak calls
+>       c.serverStt = raw.serverStt !== false;
+>       var hx = function (v) { return typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : ""; };
+>       c.closeButtonColor = hx(raw.closeButtonColor);
+>       c.logoPlain = raw.logoPlain === true;
+>       c.logoFallbackUrl = typeof raw.logoFallbackUrl === "string" ? safeUrl(raw.logoFallbackUrl) : "";   // used if the logo image fails to load                       // the logo is used exactly as given: transparent, uncropped, no tile behind it
+>       c.voiceAnimation = raw.voiceAnimation === "volt" ? "volt" : "classic";     // volt = ring of bars around the brand icon
+>       c.voiceStageColor = hx(raw.voiceStageColor); c.voiceRingColor = hx(raw.voiceRingColor); c.voiceDiscColor = raw.voiceDiscColor === "none" ? "none" : hx(raw.voiceDiscColor); c.voiceLogoColor = hx(raw.voiceLogoColor);
+>       c.voiceIconPath = typeof raw.voiceIconPath === "string" && raw.voiceIconPath.length < 20000 && /^[MmLlHhVvCcSsQqTtAaZz0-9 .,\-eE]+$/.test(raw.voiceIconPath) ? raw.voiceIconPath : "";   // SVG path, centred on 0,0, about 100 units across
+>       c.contactTeam = typeof raw.contactTeam === "string" ? raw.contactTeam.trim().slice(0, 60) : "";   // who follows up, in the contact form sentence                       // false = the server cannot transcribe audio                 // false = the plan has no voice; Chat only
+883a912,917
+>       var fam = function (v) { return typeof v === "string" && /^[A-Za-z0-9 ]{2,60}$/.test(v.trim()) ? v.trim() : ""; };
+>       c.headingFont = fam(raw.headingFont);                       // optional; title + "Hello!" (default Bebas Neue)
+>       c.subFont = fam(raw.subFont);                               // optional; header subtitle (default DM Sans 200)
+>       c.titleCase = raw.titleCase === "none" ? "none" : "uppercase";
+>       c.poweredByName = typeof raw.poweredByName === "string" ? raw.poweredByName.trim().slice(0, 40) : "Closer";
+>       c.poweredByUrl = typeof raw.poweredByUrl === "string" ? safeUrl(raw.poweredByUrl.trim()) : "https://closergrowth.ai";
+914a949,957
+>       if (cfg.headingFont) loadFonts(cfg.headingFont);
+>       if (cfg.subFont) loadFonts(cfg.subFont);
+>       [["--cw-head-font", cfg.headingFont ? "'" + cfg.headingFont + "'" : ""], ["--cw-head-weight", cfg.headingFont ? "600" : ""], ["--cw-sub-font", cfg.subFont ? "'" + cfg.subFont + "'" : ""], ["--cw-sub-weight", cfg.subFont ? "400" : ""], ["--cw-title-case", cfg.titleCase === "none" ? "none" : ""]].forEach(function (p) {
+>         if (p[1]) rootEl.style.setProperty(p[0], p[1]); else rootEl.style.removeProperty(p[0]);
+>       });
+>       Array.prototype.forEach.call(shadow.querySelectorAll("[data-pb]"), function (el) {
+>         el.style.display = cfg.poweredByName ? "" : "none";
+>         el.innerHTML = cfg.poweredByName ? "Powered by " + (cfg.poweredByUrl ? '<a href="' + escapeHtml(cfg.poweredByUrl) + '" target="_blank" rel="noopener">' + escapeHtml(cfg.poweredByName) + "</a>" : escapeHtml(cfg.poweredByName)) : "";
+>       });
+939,943c982,988
+<         "--cw-ground": mix(top, "#FFFFFF", 0.72),
+<         "--cw-start-a": mix(top, "#FFFFFF", 0.975),
+<         "--cw-start-b": mix(top, "#FFFFFF", 0.86),
+<         "--cw-stage-ink": mix(icon, "#1A1A1A", 0.55),
+<         "--cw-stage-ink-60": rgba(mix(icon, "#1A1A1A", 0.55), 0.6),
+---
+>         "--cw-ground": cfg.voiceStageColor || mix(top, "#FFFFFF", 0.72),
+>         "--cw-choice-hover": cfg.voiceStageColor ? rgba(icon, 0.14) : rgba(top, 0.24),
+>         "--cw-choice-text": cfg.voiceStageColor && luminance(cfg.voiceStageColor) > 0.36 && luminance(icon) > 0.3 ? mix(icon, "#1A1A1A", 0.45) : "inherit",   // a light brand colour on a light stage: deeper shade so the labels stay readable
+>         "--cw-start-a": cfg.voiceStageColor ? mix(cfg.voiceStageColor, "#FFFFFF", 0.55) : mix(top, "#FFFFFF", 0.975),
+>         "--cw-start-b": cfg.voiceStageColor || mix(top, "#FFFFFF", 0.86),
+>         "--cw-stage-ink": stageInk(),
+>         "--cw-stage-ink-60": rgba(stageInk(), 0.6),
+982a1028,1029
+>       $("avatar").classList.toggle("plain", !!(logo && cfg.logoPlain));
+>       withFallback($("avatar").querySelector("img"));
+1018c1065
+<       $("contact-title").textContent = "Share an email address or phone number so " + (cfg.subtitle || "our team") + " can follow up.";
+---
+>       $("contact-title").textContent = "Share an email address or phone number so " + (cfg.contactTeam || cfg.subtitle || "our team") + " can follow up.";
+1067c1114
+<         form.append("speak", turnMode === "voice" ? "1" : "0");
+---
+>         form.append("speak", turnMode === "voice" && !Player.serverVoiceDown ? "1" : "0");
+1091c1138
+<         form.append("speak", "1");
+---
+>         form.append("speak", Player.serverVoiceDown ? "0" : "1");   // server voice already failed on this visit: don't wait for it again
+1142c1189,1192
+<         return fetch(api + "/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phrase: phrase }), credentials: CRED })
+---
+>         if ((cfg && cfg.serverVoice === false) || Player.audioBroken) return Promise.resolve(null);   // free setup / audio not working: the browser voice speaks it at once
+>         var ctl = window.AbortController ? new AbortController() : null;
+>         var tmo = setTimeout(function () { if (ctl) ctl.abort(); }, 2500);             // a slow voice service never holds up the browser voice for long
+>         return fetch(api + "/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phrase: phrase }), credentials: CRED, signal: ctl ? ctl.signal : undefined })
+1144c1194,1195
+<           .catch(function () { return null; });
+---
+>           .catch(function () { return null; })
+>           .then(function (b) { clearTimeout(tmo); if (!b) Player.serverVoiceDown = true; return b; });
+1179a1231,1243
+>     // If the logo image cannot load, show the fallback copy instead (once).
+>     function withFallback(img) {
+>       var fb = cfg && cfg.logoFallbackUrl;
+>       if (!img || !fb) return;
+>       img.addEventListener("error", function once() { img.removeEventListener("error", once); if (img.src !== fb) img.src = fb; });
+>     }
+>     // With a plain (transparent) logo, the assistant's avatar is that logo, with no circle behind it.
+>     function plainAvatar(el) {
+>       var url = cfg && cfg.logoPlain ? safeUrl(cfg.logoUrl) : "";
+>       if (!url || !el) return;
+>       el.textContent = ""; el.classList.add("plain");
+>       var im = document.createElement("img"); im.src = url; im.alt = ""; withFallback(im); el.appendChild(im);
+>     }
+1186a1251
+>       if (role === "assistant") plainAvatar(avatarEl);
+1198a1264
+>       plainAvatar(bubble.parentElement.querySelector(".msg-avatar"));
+1795a1862,1863
+>       audioBroken: false,
+>       serverVoiceDown: false,           // set when the server voice was slow or failed: later replies skip it and the browser voice speaks at once               // set when server audio failed to play on this device: the rest of the visit uses the browser voice directly
+1814c1882
+<           if (blob && blob.size > 200) {
+---
+>           if (blob && blob.size > 200 && !self.audioBroken) {
+1820,1821c1888,1889
+<               var url = URL.createObjectURL(blob), played = false, finished = false;
+<               var done = function () { if (finished) return; finished = true; agentAudio.onended = agentAudio.onerror = agentAudio.onplaying = null; URL.revokeObjectURL(url); self.resolveCurrent = null; resolve(); };
+---
+>               var url = URL.createObjectURL(blob), played = false, finished = false, wdog = 0;
+>               var done = function () { if (finished) return; finished = true; clearTimeout(wdog); agentAudio.onended = agentAudio.onerror = agentAudio.onplaying = null; URL.revokeObjectURL(url); self.resolveCurrent = null; resolve(); };
+1826c1894,1895
+<                 finished = true; agentAudio.onended = agentAudio.onerror = agentAudio.onplaying = null; URL.revokeObjectURL(url);
+---
+>                 self.audioBroken = true;
+>                 finished = true; clearTimeout(wdog); try { agentAudio.pause(); } catch (_e) { /* ignore */ } agentAudio.onended = agentAudio.onerror = agentAudio.onplaying = null; URL.revokeObjectURL(url);
+1833a1903
+>               wdog = setTimeout(function () { if (!played) fallBack(); }, 2500);   // audio that hasn't started in 2.5 s: the browser voice speaks instead
+2110c2180
+<             self.engine = "server";
+---
+>             if (serverSttOk()) self.engine = "server";
+2122c2192
+<             if (canRecord && micStream) { self.engine = "server"; self.listen(g); return; }
+---
+>             if (serverSttOk() && micStream) { self.engine = "server"; self.listen(g); return; }
+2123a2194,2198
+>             if (err === "network" || err === "language-not-supported") {   // free setup: no server to fall back to, so say so and keep trying
+>               self.setState("error", "Voice is having trouble connecting. Keep talking, or switch to Chat to type.");
+>               setTimeout(function () { if (g === self.gen && !self.paused) self.listen(g); }, 2500);
+>               return;
+>             }
+2251a2327
+>             if (sq.voice === "browser" && cfg.serverVoice !== false) Player.serverVoiceDown = true;
+2277a2354,2472
+>     /* ---- "Volt ring" voice animation (GloryGain build) ----
+>        A ring of bars around a disc with the brand icon, after the Closer "Volt ring" theme. Same methods as createVisualizer, so the
+>        rest of the widget drives it the same way: setState, attachStream (the leveled voice feed: the visitor's mic, the agent's voice or
+>        the browser voice's speech envelope, and the ambient swell while thinking), detachAudio, setColors, setArt, stats, destroy.
+>        Smoothness: the level rises quickly and falls slowly (frame-rate independent), each bar eases toward its target, and the
+>        pattern drifts faster as the voice gets louder, so it reads as "following the voice" rather than flickering. */
+>     function createVoltRing(canvas, o) {
+>       var ctx = canvas.getContext("2d");
+>       var BOLT = "M15.84 -48.96 L-26.16 6.24 L-2.16 8.64 L-12.72 51.12 L29.76 -6.24 L2.88 -8.4 Z";   // the original bolt, in 100-unit space
+>       var state = "idle", level = 0, think = 0, analyser = null, actx = null, fbuf = null, raf = 0, alive = true;
+>       var w = 0, h = 0, dpr = 1, last = 0, BARS = 72, bars = new Float32Array(BARS);
+>       var art = null, artUrl = "", iconPath = null, iconSrc = "", artFallback = o.fallback || "";
+>       var reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+>       var col = {};
+>       function rgb(hex, fb) { var m = /^#([0-9a-f]{6})$/i.exec(hex || ""); if (!m) return fb; var n = parseInt(m[1], 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+>       function colors() {
+>         var c = o.colors();
+>         col.stage = rgb(c.stage, [22, 22, 20]); col.ring = rgb(c.ring, [212, 255, 0]); col.disc = c.disc === "none" ? null : rgb(c.disc, col.ring); col.icon = rgb(c.icon, col.stage);
+>         var p = c.iconPath == null ? BOLT : c.iconPath;
+>         if (p !== iconSrc) { iconSrc = p; try { iconPath = p ? new Path2D(p) : null; } catch (_e) { iconPath = null; } }
+>       }
+>       function css(a, al) { return "rgba(" + a[0] + "," + a[1] + "," + a[2] + "," + (al == null ? 1 : al).toFixed(3) + ")"; }
+>       function lift(a, k) { return [a[0] + (255 - a[0]) * k, a[1] + (255 - a[1]) * k, a[2] + (255 - a[2]) * k].map(Math.round); }
+>       function shade(a, k) { return [a[0] * (1 - k), a[1] * (1 - k), a[2] * (1 - k)].map(Math.round); }
+>       function fit() {
+>         dpr = Math.min(2, window.devicePixelRatio || 1);
+>         w = canvas.clientWidth; h = canvas.clientHeight;
+>         if (!w || !h) return;
+>         canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+>         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+>       }
+>       function setArt(url) {
+>         url = url || "";
+>         if (url === artUrl) return;
+>         artUrl = url; art = null;
+>         if (!url) return;
+>         var im = new Image(); im.onload = function () { if (artUrl === url) art = im; };
+>         im.onerror = function () { if (artFallback && im.src !== artFallback) im.src = artFallback; };
+>         im.src = url;
+>       }
+>       // the voice level from the leveled feed (0..1); a perceptual curve so quiet speech still shows and loud speech doesn't clip
+>       function read() {
+>         if (!analyser) return 0;
+>         if (!fbuf || fbuf.length !== analyser.fftSize) fbuf = new Float32Array(analyser.fftSize);
+>         analyser.getFloatTimeDomainData(fbuf);
+>         var s = 0; for (var i = 0; i < fbuf.length; i++) s += fbuf[i] * fbuf[i];
+>         return 1 - Math.exp(-Math.sqrt(s / fbuf.length) * 9);
+>       }
+>       function ease(cur, want, up, down, dt) { var k = want > cur ? up : down; return cur + (want - cur) * (1 - Math.pow(1 - k, dt * 60)); }
+>       function draw(now) {
+>         if (!alive) return;
+>         raf = requestAnimationFrame(draw);
+>         var dt = Math.min(0.1, last ? (now - last) / 1000 : 0.016); last = now;
+>         if (canvas.clientWidth !== w || canvas.clientHeight !== h) fit();
+>         if (!w || !h || document.hidden) return;                     // hidden (chat/start screen or background tab): nothing to draw
+>         var t = now / 1000, live = read();
+>         var want = state === "speaking" || state === "listening" ? Math.max(live, state === "listening" ? 0.06 : 0.1)
+>           : state === "thinking" ? Math.max(live, 0.22 + 0.08 * Math.sin(t * 2.6))
+>           : 0.045 + 0.02 * Math.sin(t * 1.3);                         // idle: a slow breath
+>         level = ease(level, Math.min(1, want), 0.32, 0.075, dt);       // quick to rise with a syllable, slow to fall between words
+>         think = ease(think, state === "thinking" ? 1 : 0, 0.08, 0.08, dt);
+>         var m = Math.min(w, h), cx = w / 2, cy = h / 2 - m * 0.02, r0 = m * 0.2;
+>         // stage + glow
+>         ctx.fillStyle = css(col.stage); ctx.fillRect(0, 0, w, h);
+>         var glow = ctx.createRadialGradient(cx, cy, r0 * 0.4, cx, cy, m * 0.5);
+>         glow.addColorStop(0, css(col.ring, 0.1 + level * 0.24)); glow.addColorStop(1, css(col.ring, 0));
+>         ctx.fillStyle = glow; ctx.fillRect(0, 0, w, h);
+>         // bars
+>         var speed = reduce ? 0.2 : 0.6 + level * 2.4, sweep = t * 2.4;
+>         ctx.lineCap = "round"; ctx.lineWidth = Math.max(2, m * 0.0125);
+>         for (var i = 0; i < BARS; i++) {
+>           var a = (i / BARS) * Math.PI * 2 - Math.PI / 2;
+>           var wob = 0.5 + 0.5 * Math.sin(t * 1.9 * speed + i * 0.9) * Math.sin(t * 0.7 * speed + i * 0.37);
+>           wob = 0.25 + 0.75 * (0.6 * wob + 0.4 * (0.5 + 0.5 * Math.sin(t * 3.1 * speed - i * 0.52)));
+>           var len = m * (0.014 + level * 0.18 * wob);
+>           bars[i] = ease(bars[i], len, 0.35, 0.12, dt);
+>           var near = Math.cos(a - sweep); near = near > 0 ? Math.pow(near, 6) * think : 0;   // thinking: a soft light travels round
+>           var r1 = r0 + m * 0.018, r2 = r1 + Math.max(2, bars[i]);
+>           ctx.strokeStyle = css(near > 0.02 ? lift(col.ring, 0.45 * near) : col.ring, Math.min(1, 0.55 + 0.45 * wob * (0.3 + level) + near * 0.4));
+>           ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); ctx.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2); ctx.stroke();
+>         }
+>         // disc, with a soft light from the top left so a flat brand colour still looks finished
+>         var rd = r0 * (0.8 + level * 0.08);
+>         if (col.disc) {
+>           var dg = ctx.createRadialGradient(cx - rd * 0.35, cy - rd * 0.4, rd * 0.1, cx, cy, rd);
+>           dg.addColorStop(0, css(lift(col.disc, 0.14))); dg.addColorStop(1, css(shade(col.disc, 0.06)));
+>           ctx.beginPath(); ctx.arc(cx, cy, rd, 0, Math.PI * 2); ctx.fillStyle = dg; ctx.fill();
+>         }
+>         // icon: uploaded artwork, or the vector icon (brand logo / the bolt)
+>         if (art) {
+>           var s = rd * (col.disc ? 1.25 : 1.7) / Math.max(art.naturalWidth, art.naturalHeight);   // no disc: the logo itself fills the centre
+>           ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+>           ctx.drawImage(art, cx - art.naturalWidth * s / 2, cy - art.naturalHeight * s / 2, art.naturalWidth * s, art.naturalHeight * s);
+>         } else if (iconPath) {
+>           ctx.save(); ctx.translate(cx, cy); var k = rd * 1.2 / 100; ctx.scale(k, k);
+>           ctx.fillStyle = css(col.icon); ctx.fill(iconPath, "evenodd"); ctx.restore();
+>         }
+>       }
+>       function connect(make) {
+>         try {
+>           actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+>           analyser = actx.createAnalyser(); analyser.fftSize = 1024; analyser.smoothingTimeConstant = 0.6;
+>           make(actx, analyser);
+>         } catch (_e) { analyser = null; }
+>       }
+>       colors(); fit(); window.addEventListener("resize", fit); raf = requestAnimationFrame(draw);
+>       setArt(o.art);
+>       return {
+>         setState: function (s) { state = s; },
+>         setColors: function () { colors(); },
+>         setArt: setArt,
+>         stats: function () { return { bars: BARS, art: !!art, level: +level.toFixed(3) }; },
+>         attachAudio: function (audioEl) { connect(function (c, an) { var src = c.createMediaElementSource(audioEl); src.connect(an); an.connect(c.destination); }); },
+>         attachStream: function (stream) { connect(function (c, an) { c.createMediaStreamSource(stream).connect(an); }); },
+>         detachAudio: function () { analyser = null; },
+>         destroy: function () { alive = false; cancelAnimationFrame(raf); window.removeEventListener("resize", fit); },
+>       };
+>     }
+> 
+2496a2692,2697
+>     // text on the Voice stage: the classic tint, or plain dark/light on a chosen stage colour
+>     function stageInk() { var st = cfg.voiceStageColor; if (!st) return mix(cfg.accent, "#1A1A1A", 0.55); return luminance(st) > 0.36 ? "#2A251C" : "#F3EEE4"; }
+>     function voltColors() {
+>       var st = cfg.voiceStageColor || "#161614", ring = cfg.voiceRingColor || cfg.accent || "#D4FF00";
+>       return { stage: st, ring: ring, disc: cfg.voiceDiscColor || ring, icon: cfg.voiceLogoColor || st, iconPath: cfg.voiceIconPath };
+>     }
+2523a2725
+>           : cfg.voiceAnimation === "volt" ? createVoltRing($("voice-canvas"), { colors: voltColors, art: base.art, fallback: cfg.logoFallbackUrl })
+2582c2784,2785
+<     function voiceAvailable() { return !!SpeechRecognition || canRecord; }
+---
+>     function serverSttOk() { return canRecord && !(cfg && cfg.serverStt === false); }   // free setup: the server has no speech-to-text
+>     function voiceAvailable() { return !!SpeechRecognition || serverSttOk(); }

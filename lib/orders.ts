@@ -1,0 +1,131 @@
+import { adminGraphql, shopifyConfigured } from './shopify'
+import { currentCount, overLimit } from './limit'
+
+/**
+ * Verified order lookup. The customer must give BOTH the order number and the email used at checkout.
+ * - The same answer is returned for "no such order" and "email does not match", so nobody can probe order numbers.
+ * - Fail closed: if the app cannot read the order's email (protected customer data not granted), nothing is shared.
+ * - Failed attempts are rate limited per visitor.
+ * - Only what a customer needs is returned: no address, phone, payment or customer-account details.
+ */
+
+const ORDER_QUERY = `query OrderLookup($q: String!) {
+  orders(first: 5, query: $q, sortKey: CREATED_AT, reverse: true) {
+    nodes {
+      name email createdAt processedAt cancelledAt cancelReason closed
+      displayFinancialStatus displayFulfillmentStatus returnStatus statusPageUrl
+      totalPriceSet { presentmentMoney { amount currencyCode } }
+      subtotalPriceSet { presentmentMoney { amount currencyCode } }
+      totalShippingPriceSet { presentmentMoney { amount currencyCode } }
+      totalDiscountsSet { presentmentMoney { amount currencyCode } }
+      totalRefundedSet { presentmentMoney { amount currencyCode } }
+      discountCodes
+      shippingLines(first: 3) { nodes { title } }
+      lineItems(first: 30) { nodes { title variantTitle quantity currentQuantity originalTotalSet { presentmentMoney { amount currencyCode } } } }
+      fulfillments(first: 10) {
+        status displayStatus createdAt inTransitAt deliveredAt estimatedDeliveryAt
+        trackingInfo(first: 5) { number url company }
+        fulfillmentLineItems(first: 30) { nodes { quantity lineItem { title } } }
+      }
+      refunds(first: 5) { createdAt totalRefundedSet { presentmentMoney { amount currencyCode } } }
+    }
+  }
+}`
+
+type Money = { presentmentMoney: { amount: string; currencyCode: string } } | null
+interface OrderNode {
+  name: string; email: string | null; createdAt: string; processedAt: string | null; cancelledAt: string | null; cancelReason: string | null; closed: boolean
+  displayFinancialStatus: string | null; displayFulfillmentStatus: string; returnStatus: string | null; statusPageUrl: string | null
+  totalPriceSet: Money; subtotalPriceSet: Money; totalShippingPriceSet: Money; totalDiscountsSet: Money; totalRefundedSet: Money
+  discountCodes: string[]
+  shippingLines: { nodes: Array<{ title: string }> }
+  lineItems: { nodes: Array<{ title: string; variantTitle: string | null; quantity: number; currentQuantity: number; originalTotalSet: Money }> }
+  fulfillments: Array<{ status: string; displayStatus: string | null; createdAt: string; inTransitAt: string | null; deliveredAt: string | null; estimatedDeliveryAt: string | null; trackingInfo: Array<{ number: string | null; url: string | null; company: string | null }>; fulfillmentLineItems: { nodes: Array<{ quantity: number; lineItem: { title: string } }> } }>
+  refunds: Array<{ createdAt: string; totalRefundedSet: Money }>
+}
+
+export const EMAIL_RE = /^[^\s@"'\\]+@[^\s@"'\\]+\.[^\s@"'\\]{2,}$/
+export function normalizeOrderNumber(v: unknown): string {
+  return String(v ?? '').trim().replace(/^order\s*/i, '').replace(/^(no\.?|number)\s*/i, '').replace(/^#\s*/, '').replace(/\s+/g, '').toUpperCase()
+}
+export function normalizeEmail(v: unknown): string {
+  return String(v ?? '').trim().toLowerCase().replace(/\s+at\s+/g, '@').replace(/\s+dot\s+/g, '.').replace(/\s+/g, '')
+}
+
+const money = (m: Money) => (m ? `${Number(m.presentmentMoney.amount).toFixed(2)} ${m.presentmentMoney.currencyCode}` : null)
+const day = (iso: string | null) => (iso ? iso.slice(0, 10) : null)
+const words = (e: string | null) => (e ? e.toLowerCase().replace(/_/g, ' ') : null)
+
+export function summarize(o: OrderNode) {
+  return {
+    verified: true,
+    order_number: o.name,
+    placed_on: day(o.processedAt || o.createdAt),
+    payment_status: words(o.displayFinancialStatus),
+    fulfillment_status: words(o.displayFulfillmentStatus),
+    cancelled: o.cancelledAt ? { on: day(o.cancelledAt), reason: words(o.cancelReason) } : null,
+    return_status: o.returnStatus && o.returnStatus !== 'NO_RETURN' ? words(o.returnStatus) : null,
+    items: o.lineItems.nodes.map((li) => ({ name: li.title, option: li.variantTitle || null, quantity: li.currentQuantity ?? li.quantity, ordered_quantity: li.quantity, total: money(li.originalTotalSet) })),
+    subtotal: money(o.subtotalPriceSet),
+    shipping: money(o.totalShippingPriceSet),
+    discounts: money(o.totalDiscountsSet),
+    discount_codes: o.discountCodes?.length ? o.discountCodes : null,
+    total: money(o.totalPriceSet),
+    refunded: o.totalRefundedSet && Number(o.totalRefundedSet.presentmentMoney.amount) > 0 ? money(o.totalRefundedSet) : null,
+    shipping_method: o.shippingLines.nodes.map((s) => s.title).join(', ') || null,
+    shipments: o.fulfillments.map((f) => ({
+      status: words(f.displayStatus || f.status),
+      shipped_on: day(f.createdAt),
+      in_transit_since: day(f.inTransitAt),
+      delivered_on: day(f.deliveredAt),
+      estimated_delivery: day(f.estimatedDeliveryAt),
+      tracking: f.trackingInfo.map((t) => ({ carrier: t.company, number: t.number, url: t.url })),
+      items: f.fulfillmentLineItems.nodes.map((n) => `${n.quantity} × ${n.lineItem.title}`),
+    })),
+    order_status_page: o.statusPageUrl,
+  }
+}
+
+export type LookupResult =
+  | ReturnType<typeof summarize>
+  | { verified: false; reason: 'invalid_input' | 'not_found_or_mismatch' | 'too_many_attempts' | 'unavailable' | 'cannot_verify'; message: string }
+
+const NO_MATCH = { verified: false as const, reason: 'not_found_or_mismatch' as const, message: 'No order matches that order number and email together. Ask the customer to double-check both (the email must be the one used at checkout).' }
+
+export async function lookupOrder(input: { order_number?: unknown; email?: unknown }, visitor: string): Promise<LookupResult> {
+  if (!shopifyConfigured()) return { verified: false, reason: 'unavailable', message: 'Order lookup is not connected yet. Offer to have the support team follow up.' }
+  const num = normalizeOrderNumber(input.order_number)
+  const email = normalizeEmail(input.email)
+  if (!/^[A-Z0-9-]{1,30}$/.test(num) || !EMAIL_RE.test(email) || email.length > 254) {
+    return { verified: false, reason: 'invalid_input', message: 'Both a valid order number and the checkout email address are needed.' }
+  }
+  // Brute-force protection: after 5 wrong pairs in an hour the visitor is locked out (even a correct pair is refused),
+  // and every visitor is capped at 12 lookups per 15 minutes.
+  const LOCKED = { verified: false as const, reason: 'too_many_attempts' as const, message: 'Too many unsuccessful lookups. Ask the customer to try again later or email support.' }
+  if ((await currentCount('order-fail', visitor, 3600)) >= 5) return LOCKED
+  if ((await currentCount('order-fail', 'store', 3600)) >= Number(process.env.ORDER_FAILS_PER_HOUR_STORE || 150)) {
+    console.error('[orders] store-wide failed-lookup cap reached: lookups paused for this hour')
+    return { verified: false, reason: 'unavailable', message: 'Order lookups are paused for a short while. Offer to have the support team follow up.' }
+  }
+  if (await overLimit('order-try', visitor, 12, 900)) return LOCKED
+
+  const digits = num.replace(/^#/, '')
+  const q = `name:"#${digits}" OR name:"${digits}"`
+  let data
+  try { ({ data } = await adminGraphql<{ orders: { nodes: OrderNode[] } }>(ORDER_QUERY, { q })) }
+  catch (e) { console.error('[orders] lookup failed:', (e as Error).message); return { verified: false, reason: 'unavailable', message: 'The order system is not reachable right now. Offer to have the support team follow up.' } }
+
+  const candidates = (data?.orders?.nodes ?? []).filter((o) => o.name.replace(/^#/, '').toUpperCase() === digits)
+  const readable = candidates.filter((o) => typeof o.email === 'string' && o.email)
+  if (candidates.length && !readable.length) {
+    console.error('[orders] order email is not readable: grant "Protected customer data" (email) to the app; lookups are refused until then')
+    return { verified: false, reason: 'cannot_verify', message: 'The order could not be verified right now. Offer to have the support team follow up.' }
+  }
+  const match = readable.find((o) => o.email!.trim().toLowerCase() === email)
+  if (!match) {
+    await overLimit('order-fail', visitor, 5, 3600) // record the failure (per visitor and store-wide)
+    await overLimit('order-fail', 'store', 1e9, 3600)
+    return NO_MATCH
+  }
+  return summarize(match)
+}

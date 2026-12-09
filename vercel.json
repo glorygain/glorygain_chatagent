@@ -1,0 +1,1 @@
+{ "framework": "nextjs", "functions": { "app/api/widget/[key]/turn/route.ts": { "maxDuration": 60 } } }
