@@ -7,7 +7,7 @@ This is your reference widget (launcher → **Chat / Voice** start screen → ch
 - "Powered by GloryGain"
 
 On top of the reference, it connects to your **Shopify store** for:
-- **Real order answers.** Customers give just their order number and the assistant tells them the status, shipping, tracking and delivery date. If they also give the checkout email, it adds items, totals, refunds and the order status page. (`ORDER_EMAIL_REQUIRED=true` makes the email compulsory.)
+- **Real order answers.** Customers give just their order number and the assistant tells them the status, shipping, tracking and delivery date. If they also give the checkout email, it adds items, totals and refunds. (`ORDER_EMAIL_REQUIRED=true` makes the email compulsory.)
 - **Store knowledge base.** Products (descriptions, options, prices, stock), collections, store pages, blog articles and your shipping, refund and contact policies are read from Shopify once, saved, and reused for every question. It refreshes in the background every 6 hours (`KNOWLEDGE_REFRESH_MINUTES`), or right away with `POST /api/knowledge`.
 - **Spoken emails.** "jane dot doe at gmail dot com" or "z z direction at the rate gmail.com" is turned into `jane.doe@gmail.com` before order lookup.
 - **Support hand-off.** For things only staff can do (cancel, change an address, refund, damaged item) or "I want a person", the built-in form sends the request and the conversation to support@glorygain.com.
@@ -38,7 +38,7 @@ glorygain-assistant/
 
 | Rule | Why |
 |---|---|
-| Default (`ORDER_EMAIL_REQUIRED=false`): the **order number alone** returns only status, dates and tracking; items, amounts and the order status page (which shows the address) need the checkout email too | Easy for customers, while a guessed number reveals no name, address, items or amounts |
+| Default (`ORDER_EMAIL_REQUIRED=false`): the **order number alone** returns only status, dates and tracking; items and amounts need the checkout email too | Easy for customers, while a guessed number reveals no name, address, items or amounts |
 | Strict mode (`ORDER_EMAIL_REQUIRED=true`): needs **order number AND the checkout email**, same reply for "no such order" and "wrong email" | Nobody can look up anything from a number alone |
 | 5 wrong attempts/hour → visitor locked out (even with the right pair); 12 lookups per 15 min; store-wide cap on failures | Stops brute force |
 | **Fails closed** (strict mode): if the app can't read the order's email, it shares nothing | No accidental leaks if permissions change |

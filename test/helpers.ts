@@ -1,7 +1,7 @@
 // Test helpers: a fake Shopify store and a fake Anthropic API (streaming + non-streaming, with tool use).
 export const ORDER = {
   name: '#1001', email: 'Jane.Doe@Example.com', createdAt: '2026-12-01T15:00:00Z', processedAt: '2026-12-01T15:00:00Z', cancelledAt: null, cancelReason: null, closed: false,
-  displayFinancialStatus: 'PAID', displayFulfillmentStatus: 'FULFILLED', returnStatus: 'NO_RETURN', statusPageUrl: 'https://glorygain.com/orders/abc/authenticate?key=k',
+  displayFinancialStatus: 'PAID', displayFulfillmentStatus: 'FULFILLED', returnStatus: 'NO_RETURN',
   totalPriceSet: { presentmentMoney: { amount: '59.9', currencyCode: 'USD' } }, subtotalPriceSet: { presentmentMoney: { amount: '59.9', currencyCode: 'USD' } },
   totalShippingPriceSet: { presentmentMoney: { amount: '0.0', currencyCode: 'USD' } }, totalDiscountsSet: { presentmentMoney: { amount: '0.0', currencyCode: 'USD' } },
   totalRefundedSet: { presentmentMoney: { amount: '0.0', currencyCode: 'USD' } }, discountCodes: [],
@@ -30,7 +30,7 @@ export const KNOWLEDGE = {
 export type Call = { url: string; init: RequestInit & { body?: unknown } }
 export const calls: Call[] = []
 export const lastLlmBodies: Array<Record<string, unknown>> = []
-export const state = { emailRedacted: false, tokenRequests: 0, elevenHang: false, noContentScopes: false, staleFirstToken: false, searchMisses: false, orderFetches: 0 }
+export const state = { emailRedacted: false, tokenRequests: 0, elevenHang: false, noContentScopes: false, staleFirstToken: false, searchMisses: false, orderFetches: 0, emailDenied: false }
 
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } })
 const sse = (events: unknown[]) => new Response(events.map((e) => `event: x\ndata: ${JSON.stringify(e)}\n\n`).join(''), { headers: { 'content-type': 'text/event-stream' } })
@@ -98,6 +98,9 @@ export function installFetchMock() {
       if (b.query.includes('OrderNames')) return json({ data: { orders: { nodes: stale ? [] : [{ id: 'gid://shopify/Order/2', name: '#1000' }, { id: 'gid://shopify/Order/1', name: ORDER.name }] } } })
       if (b.query.includes('OrderById')) {
         state.orderFetches++
+        // Like Shopify: a field the app is not approved for (statusPageUrl; email when state.emailDenied) empties the whole order.
+        if (/statusPageUrl/.test(b.query)) return json({ data: { order: null }, errors: [{ message: 'This app is not approved to use the statusPageUrl field.' }] })
+        if (state.emailDenied && /\bemail\b/.test(b.query)) return json({ data: { order: null }, errors: [{ message: 'This app is not approved to use the email field.' }] })
         const order = b.variables.id === 'gid://shopify/Order/1' ? { ...ORDER, email: state.emailRedacted ? null : ORDER.email } : null
         return json({ data: { order }, ...redact })
       }

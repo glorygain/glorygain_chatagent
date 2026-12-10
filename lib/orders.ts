@@ -15,7 +15,7 @@ import { spokenEmail } from './spoken-email'
 
 const ORDER_FIELDS = `
       name email createdAt processedAt cancelledAt cancelReason closed
-      displayFinancialStatus displayFulfillmentStatus returnStatus statusPageUrl
+      displayFinancialStatus displayFulfillmentStatus returnStatus
       totalPriceSet { presentmentMoney { amount currencyCode } }
       subtotalPriceSet { presentmentMoney { amount currencyCode } }
       totalShippingPriceSet { presentmentMoney { amount currencyCode } }
@@ -38,12 +38,16 @@ const ORDER_QUERY = `query OrderLookup($q: String!) {
 }`
 // Fallback when the search finds nothing: the most recent orders' names, matched here, then the one order fetched by id.
 const RECENT_NAMES = `query OrderNames { orders(first: 250, sortKey: CREATED_AT, reverse: true) { nodes { id name } } }`
+// statusPageUrl is not requested: Shopify treats it as protected customer data (the page shows the address), and asking for a
+// field the app is not approved for makes the whole order come back empty.
 const ORDER_BY_ID = `query OrderById($id: ID!) { order(id: $id) { ${ORDER_FIELDS} } }`
+// The same without the email, in case the store's plan or the app's approval stops covering it: basic details still work.
+const ORDER_BY_ID_NO_EMAIL = `query OrderByIdNoEmail($id: ID!) { order(id: $id) { ${ORDER_FIELDS.replace(/\bemail\b/, '')} } }`
 
 type Money = { presentmentMoney: { amount: string; currencyCode: string } } | null
 interface OrderNode {
   name: string; email: string | null; createdAt: string; processedAt: string | null; cancelledAt: string | null; cancelReason: string | null; closed: boolean
-  displayFinancialStatus: string | null; displayFulfillmentStatus: string; returnStatus: string | null; statusPageUrl: string | null
+  displayFinancialStatus: string | null; displayFulfillmentStatus: string; returnStatus: string | null
   totalPriceSet: Money; subtotalPriceSet: Money; totalShippingPriceSet: Money; totalDiscountsSet: Money; totalRefundedSet: Money
   discountCodes: string[]
   shippingLines: { nodes: Array<{ title: string }> }
@@ -94,7 +98,6 @@ export function summarize(o: OrderNode) {
       tracking: f.trackingInfo.map((t) => ({ carrier: t.company, number: t.number, url: t.url })),
       items: f.fulfillmentLineItems.nodes.map((n) => `${n.quantity} × ${n.lineItem.title}`),
     })),
-    order_status_page: o.statusPageUrl,
   }
 }
 
@@ -181,8 +184,12 @@ export async function lookupOrder(input: { order_number?: unknown; email?: unkno
   const candidates: OrderNode[] = []
   try {
     for (const h of hits.slice(0, 3)) {
-      const one = await adminGraphql<{ order: OrderNode | null }>(ORDER_BY_ID, { id: h.id })
+      let one = await adminGraphql<{ order: OrderNode | null }>(ORDER_BY_ID, { id: h.id })
       if (one.errors.length) console.error('[orders] order errors:', JSON.stringify(scrubbed(one.errors)))
+      if (!one.data?.order && one.errors.length) {
+        one = await adminGraphql<{ order: OrderNode | null }>(ORDER_BY_ID_NO_EMAIL, { id: h.id })
+        if (one.data?.order) one.data.order.email = null
+      }
       if (one.data?.order) candidates.push(one.data.order)
     }
   } catch (e) { console.error('[orders] order fetch failed:', (e as Error).message); return { verified: false, reason: 'unavailable', message: 'The order system is not reachable right now. Offer to have the support team follow up.' } }

@@ -7,7 +7,7 @@ import { _resetLimits } from '@/lib/limit'
 import { _resetShopifyToken } from '@/lib/shopify'
 import { knowledgeInfo, _resetKnowledge, storeKnowledge } from '@/lib/store-knowledge'
 
-beforeEach(() => { baseEnv(); installFetchMock(); _resetLimits(); _resetShopifyToken(); _resetKnowledge(); state.emailRedacted = false; state.tokenRequests = 0; state.staleFirstToken = false; state.searchMisses = false; state.orderFetches = 0 })
+beforeEach(() => { baseEnv(); installFetchMock(); _resetLimits(); _resetShopifyToken(); _resetKnowledge(); state.emailRedacted = false; state.tokenRequests = 0; state.staleFirstToken = false; state.searchMisses = false; state.orderFetches = 0; state.emailDenied = false })
 
 test('normalizes spoken / typed details', () => {
   assert.equal(normalizeOrderNumber(' order #1001 '), '#1001')
@@ -196,4 +196,12 @@ test('Haiku 5 requests turn thinking off; other models get room to think', async
   assert.deepEqual(lastLlmBodies[0].thinking, { type: 'disabled' }); assert.equal(lastLlmBodies[0].max_tokens, 300)
   await complete({ model: 'claude-sonnet-5-5', apiKey: 'sk-ant-test-key-123456', system: 's', messages: [{ role: 'user', content: 'hi' }], maxTokens: 300 })
   assert.equal(lastLlmBodies[1].thinking, undefined); assert.equal(lastLlmBodies[1].max_tokens, 4096)
+})
+
+test('an email field the app may not read empties the order: fetched again without it, basic details still shown', async () => {
+  process.env.ORDER_EMAIL_REQUIRED = 'false'
+  state.emailDenied = true
+  const r = await lookupOrder({ order_number: 'GG#1063'.replace('1063', '1001'), email: 'jane.doe@example.com' }, 'ip-deny')
+  assert.equal(r.verified, true)
+  assert.equal(r.verified && r.access, 'basic')
 })

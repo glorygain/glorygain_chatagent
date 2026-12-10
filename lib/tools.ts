@@ -22,7 +22,7 @@ const NUMBER_LOOKUP: ToolDef = {
   name: 'lookup_order',
   description:
     "Look up one of the customer's orders in the store by its order number. With the number alone it returns access:\"basic\" (status, dates, shipments with tracking). " +
-    'If the customer has also given the email used at checkout, pass it too: a matching email returns access:"full" (adds items, totals, refunds and the order status page). ' +
+    'If the customer has also given the email used at checkout, pass it too: a matching email returns access:"full" (adds items, totals and refunds). ' +
     'Returns verified:false with a reason if no order has that number. Never call it with a guessed number.',
   input_schema: {
     type: 'object',
