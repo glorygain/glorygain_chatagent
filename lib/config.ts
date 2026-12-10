@@ -91,7 +91,7 @@ export function serverSttReady(): boolean {
 export function publicConfig(baseUrl = '') {
   const s = settings()
   const title = env('WIDGET_TITLE', 'GloryGain')
-  const logoBg = env('WIDGET_LOGO_BG_COLOR', '#1A1A1A'), logo = env('WIDGET_LOGO_COLOR', BRAND)
+  const logoBg = env('WIDGET_LOGO_BG_COLOR', '#000000'), logo = env('WIDGET_LOGO_COLOR', BRAND)
   // The GloryGain icon, high quality (550 x 416, transparent): cropped by Shopify's image server from the store's own logo file,
   // so it is always the original artwork. If it cannot load, the widget falls back to the small copy hosted with this app.
   const logoFallbackUrl = `${env('PUBLIC_APP_URL', baseUrl).replace(/\/+$/, '')}/brand/glorygain-icon.webp`
@@ -109,9 +109,9 @@ export function publicConfig(baseUrl = '') {
     subFont: env('WIDGET_SUBTITLE_FONT', 'Montserrat'),
     titleCase: env('WIDGET_TITLE_CASE', 'none') === 'uppercase' ? 'uppercase' : 'none',
     titleColor: env('WIDGET_TITLE_COLOR', BRAND),
-    topbarColor: env('WIDGET_TOPBAR_COLOR', '#1A1A1A'),
-    userBubbleColor: env('WIDGET_USER_BUBBLE_COLOR', '#F7E3C0'),
-    assistantBubbleColor: env('WIDGET_ASSISTANT_BUBBLE_COLOR', '#F7F3EA'),
+    topbarColor: env('WIDGET_TOPBAR_COLOR', '#000000'),
+    userBubbleColor: env('WIDGET_USER_BUBBLE_COLOR', '#EFEFEF'),
+    assistantBubbleColor: env('WIDGET_ASSISTANT_BUBBLE_COLOR', '#DADADA'),
     textColor: env('WIDGET_TEXT_COLOR', '#1A1A1A'),
     logoUrl: logoUrl,
     logoFallbackUrl,
@@ -120,23 +120,26 @@ export function publicConfig(baseUrl = '') {
     contactTeam: env('WIDGET_CONTACT_TEAM', 'the GloryGain team'),
     // Voice screen animation: volt = ring of bars that moves with the voice around the GloryGain icon; classic = the original
     voiceAnimation: env('WIDGET_VOICE_ANIMATION', 'volt') === 'classic' ? 'classic' : 'volt',
-    voiceStageColor: env('WIDGET_VOICE_STAGE_COLOR', '#F7F1E4'),
+    voiceStageColor: env('WIDGET_VOICE_STAGE_COLOR', '#FFFFFF'),
     voiceRingColor: env('WIDGET_VOICE_RING_COLOR', BRAND),
     voiceDiscColor: env('WIDGET_VOICE_DISC_COLOR', 'none'), // none = no disc: the logo sits in the ring on its own
     voiceLogoColor: env('WIDGET_VOICE_LOGO_COLOR', BRAND),
+    subtitleColor: env('WIDGET_SUBTITLE_COLOR', '#FFFFFF'),
+    sendButtonColor: env('WIDGET_SEND_BUTTON_COLOR', '#1A1A1A'),
+    bubbleShadow: env('WIDGET_BUBBLE_SHADOW', 'off') === 'on',
     closeButtonColor: env('WIDGET_CLOSE_BUTTON_COLOR', BRAND), // solid background of the launcher's close (X) state
     voiceIconPath: env('WIDGET_VOICE_ICON_PATH', ''), // empty = the logo image (WIDGET_LOGO_URL) is shown in the ring
     poweredByUrl: env('WIDGET_POWERED_BY_URL', 'https://glorygain.com'),
     iconUrls: { visualizer: logoUrl },
     animation: { codeVersion: '' },
-    starterIconColor: '', dictateIconColor: '', voiceStatusColor: '', voiceFootColor: '', startFootColor: '', chatFootColor: '',
+    starterIconColor: '', dictateIconColor: env('WIDGET_MIC_COLOR', '#000000'), voiceStatusColor: '', voiceFootColor: '', startFootColor: '', chatFootColor: '',
     logoColor: logo, logoBgColor: logoBg, chatIconColor: '', voiceIconColor: '', sendIconColor: env('WIDGET_SEND_ICON_COLOR', BRAND), inputColor: '',
     popupText: env('WIDGET_POPUP_TEXT', 'Questions about your order? Ask me!'),
     startTitle: env('WIDGET_START_TITLE', 'Hello!'),
     startLead: env('WIDGET_START_LEAD', "I'm your GloryGain assistant, how can I help?"),
     fallbackVoice: env('WIDGET_BROWSER_VOICE', 'auto'), // auto | female|en-US | male|en-US | a voice name
     retentionHours: 24,
-    messageFontSize: num('WIDGET_MESSAGE_FONT_SIZE', 16),
+    messageFontSize: num('WIDGET_MESSAGE_FONT_SIZE', 14),
     topbarFontSize: num('WIDGET_TITLE_FONT_SIZE', 28),
     iconSize: 34,
     language: s.sttLanguage,

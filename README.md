@@ -1,6 +1,6 @@
 # GloryGain Assistant: branded chat + voice support with live order lookup
 
-This is your reference widget (launcher → **Chat / Voice** start screen → chat or hands-free voice, contact form, spoken replies), unchanged in layout and behaviour but in **GloryGain branding** (brand colour **#E8B04B**):
+This is your reference widget (launcher → **Chat / Voice** start screen → chat or hands-free voice, contact form, spoken replies), unchanged in layout and behaviour but in **GloryGain branding** (brand colour **#FED402**):
 - your gold mark
 - **Playfair Display** headings and **Montserrat** text (your theme's fonts)
 - black and gold colours
@@ -8,7 +8,8 @@ This is your reference widget (launcher → **Chat / Voice** start screen → ch
 
 On top of the reference, it connects to your **Shopify store** for:
 - **Real order answers.** Customers give their order number and checkout email, and the assistant tells them the status, items, totals, shipping, tracking, delivery date, refunds and returns.
-- **Live store knowledge.** Products, prices, options and stock, plus your shipping, refund and contact policies, are read from Shopify every 15 minutes.
+- **Store knowledge base.** Products (descriptions, options, prices, stock), collections, store pages, blog articles and your shipping, refund and contact policies are read from Shopify once, saved, and reused for every question. It refreshes in the background every 6 hours (`KNOWLEDGE_REFRESH_MINUTES`), or right away with `POST /api/knowledge`.
+- **Spoken emails.** "jane dot doe at gmail dot com" or "z z direction at the rate gmail.com" is turned into `jane.doe@gmail.com` before order lookup.
 - **Support hand-off.** For things only staff can do (cancel, change an address, refund, damaged item) or "I want a person", the built-in form sends the request and the conversation to support@glorygain.com.
 
 **Voice is free by default** (`VOICE_PROVIDER=browser`):
@@ -53,7 +54,7 @@ glorygain-assistant/
 1. Shopify admin → **Settings → Apps → Develop apps** → **Build apps in Dev Dashboard** (or go to dev.shopify.com). Make sure you're in the organisation that owns **glorygain.myshopify.com**.
 2. **Create app** → name it `GloryGain Assistant`.
 3. **Versions → Create version** → Access scopes:
-   `read_orders, read_all_orders, read_products, read_legal_policies`
+   `read_orders, read_products, read_legal_policies` (required), plus `read_online_store_pages, read_content` (store pages and blog in the knowledge base) and `read_all_orders` (orders older than 60 days; request it under **Settings → Access requests** first).
    (`read_all_orders` lets customers ask about orders older than 60 days. Your own organisation's app doesn't need Shopify approval for it.)
    App URL: your Vercel URL from step 2, or `https://example.com` for now. **Release** the version.
 4. **Settings → Access requests → Protected customer data access** → select **Customer data** and the **Email** field → save. This is how the server verifies the customer's email.
@@ -74,6 +75,11 @@ glorygain-assistant/
    curl -H "Authorization: Bearer YOUR_ADMIN_TOKEN" https://YOUR-PROJECT.vercel.app/api/health
    ```
    You want `shopify.connected: true`, `missingScopes: []`, `orderEmailReadable: true` and `knowledge.products > 0`.
+6. Knowledge base: see what the assistant knows, or rebuild it after changing products:
+   ```bash
+   curl -H "Authorization: Bearer YOUR_ADMIN_TOKEN" "https://YOUR-PROJECT.vercel.app/api/knowledge?text=1"
+   curl -X POST -H "Authorization: Bearer YOUR_ADMIN_TOKEN" https://YOUR-PROJECT.vercel.app/api/knowledge
+   ```
 
 ### 3. Add it to the store
 Shopify admin → **Online Store → Themes → ⋯ → Edit code → `layout/theme.liquid`** → paste just above `</body>`:
@@ -122,7 +128,7 @@ If the free quota runs out, the key is wrong or Azure is slow, the reply is stil
 
 ## Voice animation: the GloryGain Volt ring
 
-On the Voice screen, a ring of 72 bars in your brand gold (#E8B04B) surrounds your logo (exactly your file, no disc behind it), on a cream stage. It follows the voice:
+On the Voice screen, a ring of 72 bars in your brand yellow (#FED402) surrounds your logo (exactly your file, no disc behind it), on a white stage. It follows the voice:
 
 - **Listening:** the bars react to the customer's microphone.
 - **Speaking:** the bars follow the reply. The free browser voice can't be measured directly, so the widget feeds the ring a speech-shaped level that pulses with every spoken word.
@@ -133,10 +139,17 @@ On the Voice screen, a ring of 72 bars in your brand gold (#E8B04B) surrounds yo
 | Setting | Default |
 |---|---|
 | `WIDGET_VOICE_ANIMATION` | `volt` (`classic` = the original animation) |
-| `WIDGET_VOICE_STAGE_COLOR` | `#F7F1E4` cream (also tints the start screen) |
-| `WIDGET_VOICE_RING_COLOR` | `#E8B04B` brand gold |
+| `WIDGET_VOICE_STAGE_COLOR` | `#FFFFFF` white (also tints the start screen) |
+| `WIDGET_VOICE_RING_COLOR` | `#FED402` brand yellow |
 | `WIDGET_VOICE_DISC_COLOR` | `none`: no disc, the logo sits in the ring on its own (or a colour such as `#1A1A1A`) |
-| `WIDGET_CLOSE_BUTTON_COLOR` | `#E8B04B`: solid background of the launcher while the chat is open (black X) |
+| `WIDGET_CLOSE_BUTTON_COLOR` | `#FED402`: solid background of the launcher while the chat is open (black X) |
+| `WIDGET_TOPBAR_COLOR` | `#000000` header |
+| `WIDGET_SUBTITLE_COLOR` | `#FFFFFF` header subtitle |
+| `WIDGET_ASSISTANT_BUBBLE_COLOR` / `WIDGET_USER_BUBBLE_COLOR` | `#DADADA` / `#EFEFEF` |
+| `WIDGET_MESSAGE_FONT_SIZE` | `14` (px) |
+| `WIDGET_SEND_BUTTON_COLOR` / `WIDGET_SEND_ICON_COLOR` | `#1A1A1A` / `#FED402` |
+| `WIDGET_MIC_COLOR` | `#000000` chat box microphone |
+| `WIDGET_BUBBLE_SHADOW` | `off` (flat bubbles) |
 | `WIDGET_LOGO_URL` | the high-quality GloryGain icon from your store (fallback: `public/brand/glorygain-icon.webp`) |
 
 

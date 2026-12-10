@@ -1,5 +1,5 @@
 // GloryGain brand colour and logo.
-export const BRAND = '#E8B04B'
+export const BRAND = '#FED402'
 
 /**
  * The GloryGain leaf-G icon at full quality (550 x 416 px, transparent), served by Shopify's image server straight from the

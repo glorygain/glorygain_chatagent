@@ -601,7 +601,7 @@
     ".avatar.plain img{object-fit:contain;border-radius:0;background:none}",
     ".header-text{flex:1;min-width:0;position:relative;top:2px}",
     ".header-name{font-family:var(--cw-head-font,'Bebas Neue'),sans-serif;font-weight:var(--cw-head-weight,400);text-transform:var(--cw-title-case,uppercase);font-size:var(--cw-title-size);color:var(--cw-title);letter-spacing:.5px;line-height:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
-    ".header-sub{font-family:var(--cw-sub-font,'DM Sans'),sans-serif;font-weight:var(--cw-sub-weight,200);font-size:16px;color:var(--cw-title);opacity:.7;letter-spacing:.2px;margin-top:3px;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+    ".header-sub{font-family:var(--cw-sub-font,'DM Sans'),sans-serif;font-weight:var(--cw-sub-weight,200);font-size:16px;color:var(--cw-sub-color,var(--cw-title));opacity:var(--cw-sub-opacity,.7);letter-spacing:.2px;margin-top:3px;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
     "@media (max-width:480px){.header-name{font-size:calc(var(--cw-title-size) * .78)}.header-sub{font-size:13px}}",
     ".header-sub:empty{display:none}",
     /* masthead: the two interaction-mode icons */
@@ -653,16 +653,16 @@
     ".input-area{padding:1rem 1.25rem;border-top:1px solid var(--cw-border);background:#fff;flex-shrink:0}",
     ".input-row{display:flex;gap:8px;align-items:stretch}",
     ".input-field{position:relative;flex:1;display:flex;min-width:0}",
-    "textarea{display:block;vertical-align:top;flex:1;min-width:0;font-family:var(--cw-font),'Barlow',sans-serif;font-size:17px;color:var(--cw-input-text,#1a1a18);background:var(--cw-input-bg,#f7f6f2);border:1px solid transparent;border-radius:12px;padding:10px 52px 10px 14px;resize:none;outline:none;line-height:1.5;min-height:42px;max-height:120px;transition:border-color .15s;-webkit-appearance:none;appearance:none}",
-    "textarea:focus{border-color:var(--cw-faint)}",
+    "textarea{display:block;vertical-align:top;flex:1;min-width:0;font-family:var(--cw-font),'Barlow',sans-serif;font-size:16px;color:var(--cw-input-text,#1a1a18);background:var(--cw-input-bg,#f7f6f2);border:1px solid transparent;border-radius:12px;padding:10px 52px 10px 14px;resize:none;outline:none;line-height:1.5;min-height:42px;max-height:120px;transition:border-color .15s;-webkit-appearance:none;appearance:none}",
+    "textarea:focus{border-color:rgba(0,0,0,.08)}",
     ".dictate-btn{position:absolute;right:5px;bottom:5px;width:32px;height:32px;border:0;border-radius:50%;background:transparent;cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center;color:var(--cw-dictate,var(--cw-icon));transition:background .15s,transform .1s}",
     ".dictate-btn svg,.dictate-btn img{width:24px;height:24px;display:block;pointer-events:none;object-fit:contain}",
     ".dictate-btn:hover{background:var(--cw-icon-12)}.dictate-btn:active{transform:scale(.92)}",
     ".dictate-btn:focus-visible{outline:2px solid var(--cw-icon);outline-offset:1px}",
     ".dictate-btn.recording{background:var(--cw-icon-20);animation:micPulse 1.2s infinite}",
     "@keyframes micPulse{0%,100%{box-shadow:0 0 0 0 var(--cw-icon-35)}50%{box-shadow:0 0 0 7px var(--cw-icon-0)}}",
-    ".send-btn{align-self:stretch;height:auto;min-height:42px;width:48px;border-radius:12px;background:var(--cw-primary);color:var(--cw-icon);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:background .15s,transform .1s}",
-    ".send-btn:hover{background:var(--cw-primary-hover)}.send-btn:active{transform:scale(.95)}",
+    ".send-btn{align-self:stretch;height:auto;min-height:42px;width:48px;border-radius:12px;background:var(--cw-send-bg,var(--cw-primary));color:var(--cw-icon);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:background .15s,transform .1s}",
+    ".send-btn:hover{background:var(--cw-send-bg-hover,var(--cw-primary-hover))}.send-btn:active{transform:scale(.95)}",
     ".send-btn:disabled{background:#ccc;cursor:not-allowed}",
     ".send-btn.pulsing{animation:sendPulse 2s ease-in-out infinite}",
     "@keyframes sendPulse{0%,100%{transform:scale(1);box-shadow:0 0 0 0 var(--cw-primary-70),0 0 0 0 var(--cw-icon-30)}50%{transform:scale(1.04);box-shadow:0 0 0 4px var(--cw-primary-0),0 0 0 6px var(--cw-icon-0)}}",
@@ -697,9 +697,9 @@
     ".msg.user{align-self:flex-end;flex-direction:row-reverse}.msg.assistant{align-self:flex-start}",
     ".msg-avatar{width:40px;height:40px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:500;margin-top:2px}",
     ".msg.assistant .msg-avatar{background:var(--cw-primary);color:var(--cw-on-primary);font-family:var(--cw-head-font,'Barlow Condensed'),sans-serif;font-weight:700;font-size:21px}",
-    ".msg.user .msg-avatar{background:#e8e7e2;color:var(--cw-muted);font-size:15px}",
+    ".msg.user .msg-avatar{background:#e8e7e2;color:var(--cw-text);font-size:15px}",
     ".msg.assistant .msg-avatar.plain{background:none;border-radius:0}.msg-avatar.plain img{width:36px;height:36px;object-fit:contain;display:block}",
-    ".bubble{padding:12px 16px;border-radius:14px;font-size:var(--cw-msg-size);line-height:1.55;color:var(--cw-text);overflow-wrap:anywhere;word-wrap:break-word;box-shadow:var(--cw-shadow)}",
+    ".bubble{padding:12px 16px;border-radius:14px;font-size:var(--cw-msg-size);line-height:1.55;color:var(--cw-text);overflow-wrap:anywhere;word-wrap:break-word;box-shadow:var(--cw-bubble-shadow,var(--cw-shadow))}",
     ".msg.assistant .bubble{background:var(--cw-bot-bubble);border-bottom-left-radius:4px}",
     ".msg.user .bubble{background:var(--cw-user-bubble);color:var(--cw-on-user);border-bottom-right-radius:4px}",
     ".bubble a{color:var(--cw-link);text-decoration:underline;word-break:break-all}.msg.user .bubble a{color:inherit;opacity:.75}",
@@ -895,6 +895,9 @@
       c.serverStt = raw.serverStt !== false;
       var hx = function (v) { return typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : ""; };
       c.closeButtonColor = hx(raw.closeButtonColor);
+      c.subtitleColor = hx(raw.subtitleColor);                     // optional; empty = the title colour, faded
+      c.sendButtonColor = hx(raw.sendButtonColor);                 // optional; empty = the header colour
+      c.bubbleShadow = raw.bubbleShadow !== false;                 // false = flat message bubbles
       c.logoPlain = raw.logoPlain === true;
       c.logoFallbackUrl = typeof raw.logoFallbackUrl === "string" ? safeUrl(raw.logoFallbackUrl) : "";   // used if the logo image fails to load                       // the logo is used exactly as given: transparent, uncropped, no tile behind it
       c.voiceAnimation = raw.voiceAnimation === "volt" ? "volt" : "classic";     // volt = ring of bars around the brand icon
@@ -981,7 +984,7 @@
         "--cw-bot-bubble": cfg.assistantBubbleColor,
         "--cw-ground": cfg.voiceStageColor || mix(top, "#FFFFFF", 0.72),
         "--cw-choice-hover": cfg.voiceStageColor ? rgba(icon, 0.14) : rgba(top, 0.24),
-        "--cw-choice-text": cfg.voiceStageColor && luminance(cfg.voiceStageColor) > 0.36 && luminance(icon) > 0.3 ? mix(icon, "#1A1A1A", 0.45) : "inherit",   // a light brand colour on a light stage: deeper shade so the labels stay readable
+        "--cw-choice-text": cfg.voiceStageColor && luminance(cfg.voiceStageColor) > 0.36 && luminance(icon) > 0.3 ? "#1A1A1A" : "inherit",   // a light brand colour on a light stage: deeper shade so the labels stay readable
         "--cw-start-a": cfg.voiceStageColor ? mix(cfg.voiceStageColor, "#FFFFFF", 0.55) : mix(top, "#FFFFFF", 0.975),
         "--cw-start-b": cfg.voiceStageColor || mix(top, "#FFFFFF", 0.86),
         "--cw-stage-ink": stageInk(),
@@ -990,6 +993,9 @@
         "--cw-msg-size": cfg.messageFontSize + "px",
         "--cw-icon-size": cfg.iconSize + "px",
       };
+      if (cfg.subtitleColor) { vars["--cw-sub-color"] = cfg.subtitleColor; vars["--cw-sub-opacity"] = "1"; }
+      if (cfg.sendButtonColor) { vars["--cw-send-bg"] = cfg.sendButtonColor; vars["--cw-send-bg-hover"] = luminance(cfg.sendButtonColor) < 0.05 ? mix(cfg.sendButtonColor, "#FFFFFF", 0.14) : mix(cfg.sendButtonColor, "#000000", 0.16); }
+      if (!cfg.bubbleShadow) vars["--cw-bubble-shadow"] = "none";
       if (inline && opts.height) vars["--cw-inline-height"] = typeof opts.height === "number" ? opts.height + "px" : String(opts.height);
       Object.keys(vars).forEach(function (k) { rootEl.style.setProperty(k, vars[k]); });
       // Optional colours: set only when chosen, so clearing one in the dashboard falls back to the default straight away.

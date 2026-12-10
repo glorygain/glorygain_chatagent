@@ -181,7 +181,7 @@ test('other websites are refused; keys never appear in responses', async () => {
   const cfg = JSON.parse(body)
   assert.equal(cfg.poweredByName, 'GloryGain'); assert.equal(cfg.headingFont, 'Playfair Display'); assert.equal(cfg.font, 'Montserrat')
   assert.match(cfg.logoUrl, /^https:\/\/glorygain\.com\/cdn\/shop\/files\/Glorygain_natural_wellness_golden_logo\.png\?crop=region&crop_left=24&crop_top=144&crop_width=550&crop_height=416$/); assert.equal(cfg.logoFallbackUrl, 'https://assistant.vercel.app/brand/glorygain-icon.webp'); assert.equal(cfg.logoPlain, true); assert.equal(cfg.iconUrls.visualizer, cfg.logoUrl)
-  assert.equal(cfg.voiceAnimation, 'volt'); assert.equal(cfg.voiceDiscColor, 'none'); assert.equal(cfg.accent, '#E8B04B'); assert.equal(cfg.closeButtonColor, '#E8B04B')
+  assert.equal(cfg.voiceAnimation, 'volt'); assert.equal(cfg.voiceDiscColor, 'none'); assert.equal(cfg.accent, '#FED402'); assert.equal(cfg.closeButtonColor, '#FED402')
   assert.equal(cfg.voiceIconPath, '')
   for (const secret of ['sk-ant-test-key', 'el_test_key', 'az_test_key', 'shpss_secret', 'shpat_test_token', 'x'.repeat(40)]) assert.ok(!body.includes(secret))
 })
