@@ -3,7 +3,10 @@ import { currentCount, overLimit } from './limit'
 import { spokenEmail } from './spoken-email'
 
 /**
- * Verified order lookup. The customer must give BOTH the order number and the email used at checkout.
+ * Order lookup.
+ * - ORDER_EMAIL_REQUIRED=false (default): the order number alone returns BASIC details: status, dates and shipment tracking.
+ *   Items, amounts, discount codes and the order status page (which shows the address) need the checkout email too (FULL).
+ * - ORDER_EMAIL_REQUIRED=true: the customer must give BOTH the order number and the email used at checkout.
  * - The same answer is returned for "no such order" and "email does not match", so nobody can probe order numbers.
  * - Fail closed: if the app cannot read the order's email (protected customer data not granted), nothing is shared.
  * - Failed attempts are rate limited per visitor.
@@ -91,21 +94,50 @@ export function summarize(o: OrderNode) {
   }
 }
 
+/** What the order number alone may reveal: no items, amounts, names, addresses or links to the order status page. */
+export function basicSummary(o: OrderNode) {
+  return {
+    verified: true,
+    access: 'basic' as const,
+    note: 'Order number only: status, dates and tracking. Items and amounts need the email used at checkout.',
+    order_number: o.name,
+    placed_on: day(o.processedAt || o.createdAt),
+    payment_status: words(o.displayFinancialStatus),
+    fulfillment_status: words(o.displayFulfillmentStatus),
+    cancelled: o.cancelledAt ? { on: day(o.cancelledAt) } : null,
+    return_status: o.returnStatus && o.returnStatus !== 'NO_RETURN' ? words(o.returnStatus) : null,
+    shipping_method: o.shippingLines.nodes.map((s) => s.title).join(', ') || null,
+    shipments: o.fulfillments.map((f) => ({
+      status: words(f.displayStatus || f.status),
+      shipped_on: day(f.createdAt),
+      in_transit_since: day(f.inTransitAt),
+      delivered_on: day(f.deliveredAt),
+      estimated_delivery: day(f.estimatedDeliveryAt),
+      tracking: f.trackingInfo.map((t) => ({ carrier: t.company, number: t.number, url: t.url })),
+    })),
+  }
+}
+
 export type LookupResult =
-  | ReturnType<typeof summarize>
+  | (ReturnType<typeof summarize> & { access?: 'full' })
+  | ReturnType<typeof basicSummary>
   | { verified: false; reason: 'invalid_input' | 'not_found_or_mismatch' | 'too_many_attempts' | 'unavailable' | 'cannot_verify'; message: string }
 
+const NOT_FOUND = { verified: false as const, reason: 'not_found_or_mismatch' as const, message: 'No order has that order number. Ask the customer to double-check it (it is in their order confirmation email).' }
 const NO_MATCH = { verified: false as const, reason: 'not_found_or_mismatch' as const, message: 'No order matches that order number and email together. Ask the customer to double-check both (the email must be the one used at checkout).' }
 
-export async function lookupOrder(input: { order_number?: unknown; email?: unknown }, visitor: string): Promise<LookupResult> {
+export async function lookupOrder(input: { order_number?: unknown; email?: unknown }, visitor: string, opts: { emailRequired?: boolean } = {}): Promise<LookupResult> {
+  const emailRequired = opts.emailRequired ?? ['true', '1', 'yes', 'on'].includes(String(process.env.ORDER_EMAIL_REQUIRED ?? '').trim().toLowerCase())
   if (!shopifyConfigured()) return { verified: false, reason: 'unavailable', message: 'Order lookup is not connected yet. Offer to have the support team follow up.' }
   if (!/^[A-Za-z0-9#\s.:-]{1,40}$/.test(String(input.order_number ?? '').trim())) return { verified: false, reason: 'invalid_input', message: 'Both a valid order number and the checkout email address are needed.' }
   const num = normalizeOrderNumber(input.order_number)
-  const email = normalizeEmail(input.email)
+  const rawEmail = normalizeEmail(input.email)
+  const email = EMAIL_RE.test(rawEmail) && rawEmail.length <= 254 ? rawEmail : ''
   const digits = orderDigits(num)
-  if (!/^[A-Z0-9#-]{1,30}$/.test(num) || !/^\d{1,15}$/.test(digits) || !EMAIL_RE.test(email) || email.length > 254) {
-    return { verified: false, reason: 'invalid_input', message: 'Both a valid order number and the checkout email address are needed.' }
+  if (!/^[A-Z0-9#-]{1,30}$/.test(num) || !/^\d{1,15}$/.test(digits)) {
+    return { verified: false, reason: 'invalid_input', message: emailRequired ? 'Both a valid order number and the checkout email address are needed.' : 'A valid order number is needed (for example 1063 or #1063).' }
   }
+  if (emailRequired && !email) return { verified: false, reason: 'invalid_input', message: 'Both a valid order number and the checkout email address are needed.' }
   // Brute-force protection: after 5 wrong pairs in an hour the visitor is locked out (even a correct pair is refused),
   // and every visitor is capped at 12 lookups per 15 minutes.
   const LOCKED = { verified: false as const, reason: 'too_many_attempts' as const, message: 'Too many unsuccessful lookups. Ask the customer to try again later or email support.' }
@@ -118,12 +150,24 @@ export async function lookupOrder(input: { order_number?: unknown; email?: unkno
 
   // Orders are found by the customer's email OR by the number (with or without the store's prefix, e.g. "GG#1063"),
   // then BOTH must match below. EMAIL_RE allows no quotes or backslashes, so the values cannot break out of the query.
-  const q = [`email:"${email}"`, `name:"#${digits}"`, `name:"${digits}"`, num !== digits && num !== `#${digits}` ? `name:"${num}"` : ''].filter(Boolean).join(' OR ')
+  const q = [email ? `email:"${email}"` : '', `name:"#${digits}"`, `name:"${digits}"`, num !== digits && num !== `#${digits}` ? `name:"${num}"` : ''].filter(Boolean).join(' OR ')
   let data
   try { ({ data } = await adminGraphql<{ orders: { nodes: OrderNode[] } }>(ORDER_QUERY, { q })) }
   catch (e) { console.error('[orders] lookup failed:', (e as Error).message); return { verified: false, reason: 'unavailable', message: 'The order system is not reachable right now. Offer to have the support team follow up.' } }
 
   const candidates = (data?.orders?.nodes ?? []).filter((o) => orderDigits(o.name) === digits)
+  if (!emailRequired) {
+    if (!candidates.length) {
+      await overLimit('order-fail', visitor, 5, 3600)
+      await overLimit('order-fail', 'store', 1e9, 3600)
+      return NOT_FOUND
+    }
+    // The checkout email, when given and readable, unlocks the full details; otherwise the basic ones.
+    const full = email ? candidates.find((o) => typeof o.email === 'string' && o.email.trim().toLowerCase() === email) : undefined
+    if (full) return { ...summarize(full), access: 'full' as const }
+    const exact = candidates.find((o) => o.name.toUpperCase() === num || o.name === `#${digits}`) ?? candidates[0]
+    return basicSummary(exact)
+  }
   const readable = candidates.filter((o) => typeof o.email === 'string' && o.email)
   if (candidates.length && !readable.length) {
     console.error('[orders] order email is not readable: grant "Protected customer data" (email) to the app; lookups are refused until then')

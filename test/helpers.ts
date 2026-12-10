@@ -115,6 +115,7 @@ export function installFetchMock() {
 
 export function baseEnv(extra: Record<string, string> = {}) {
   Object.assign(process.env, {
+    ORDER_EMAIL_REQUIRED: 'true', // the strict mode; tests of the order-number-only mode set 'false'
     ANTHROPIC_API_KEY: 'sk-ant-test-key-123456', ELEVENLABS_API_KEY: 'el_test_key', ELEVENLABS_VOICE_ID: 'VoiceId1234567890',
     WIDGET_KEY: 'pk_glorygain_test_1234', WIDGET_SIGNING_SECRET: 'x'.repeat(40), ALLOWED_DOMAINS: 'glorygain.com',
     SHOPIFY_STORE_DOMAIN: 'glorygain.myshopify.com', SHOPIFY_CLIENT_ID: 'cid', SHOPIFY_CLIENT_SECRET: 'shpss_secret', ORDER_LOOKUP_ENABLED: 'true', STORE_KNOWLEDGE_ENABLED: 'true',

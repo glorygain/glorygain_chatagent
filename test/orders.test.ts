@@ -2,6 +2,7 @@ import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { installFetchMock, baseEnv, state, calls } from './helpers'
 import { lookupOrder, normalizeEmail, normalizeOrderNumber } from '@/lib/orders'
+import { settings } from '@/lib/config'
 import { _resetLimits } from '@/lib/limit'
 import { _resetShopifyToken } from '@/lib/shopify'
 import { knowledgeInfo, _resetKnowledge, storeKnowledge } from '@/lib/store-knowledge'
@@ -19,7 +20,7 @@ test('normalizes spoken / typed details', () => {
 test('order number + matching email (any case) -> verified summary, no address/phone/payment', async () => {
   const r = await lookupOrder({ order_number: '#1001', email: 'jane.doe@example.COM' }, 'ip1')
   assert.equal(r.verified, true)
-  if (!r.verified) return
+  if (!r.verified || r.access === 'basic') return assert.fail('expected full details')
   assert.equal(r.order_number, '#1001')
   assert.equal(r.fulfillment_status, 'fulfilled')
   assert.equal(r.shipments[0].tracking[0].carrier, 'USPS')
@@ -119,4 +120,37 @@ test('spoken emails become real addresses; normal sentences and typed emails are
   assert.equal(v('look at this product'), 'look at this product')
   assert.equal(n('Where is order 1001? jane.doe@example.com').text, 'Where is order 1001? jane.doe@example.com')
   assert.equal(n('contact john jane.doe@example.com').text, 'contact john jane.doe@example.com')
+})
+
+test('order number only (ORDER_EMAIL_REQUIRED=false): status and tracking, but no items, amounts, email or status page', async () => {
+  process.env.ORDER_EMAIL_REQUIRED = 'false'
+  const r = await lookupOrder({ order_number: 'GG#1001' }, 'ip-n1')
+  assert.equal(r.verified, true)
+  if (!r.verified) return
+  assert.equal(r.access, 'basic')
+  assert.equal(r.order_number, '#1001')
+  assert.equal(r.fulfillment_status, 'fulfilled')
+  assert.equal(r.shipments[0].tracking[0].carrier, 'USPS')
+  const s = JSON.stringify(r)
+  assert.ok(!/"items"|"total"|59\.90|Maca|order_status_page|discount|jane/i.test(s), s)
+})
+
+test('order number only: a matching email unlocks the full details; a wrong one quietly stays basic', async () => {
+  process.env.ORDER_EMAIL_REQUIRED = 'false'
+  const full = await lookupOrder({ order_number: '1001', email: 'Jane.Doe@example.com' }, 'ip-n2')
+  assert.equal(full.verified && full.access, 'full')
+  assert.ok(full.verified && 'items' in full && full.items.length > 0)
+  const wrong = await lookupOrder({ order_number: '1001', email: 'someone@else.com' }, 'ip-n2')
+  assert.equal(wrong.verified && wrong.access, 'basic')
+  // still works when the plan cannot read customer emails
+  state.emailRedacted = true
+  assert.equal((await lookupOrder({ order_number: '1001' }, 'ip-n3')).verified, true)
+})
+
+test('order number only: unknown numbers count as failures, and guessing locks the visitor out', async () => {
+  process.env.ORDER_EMAIL_REQUIRED = 'false'
+  for (let i = 0; i < 5; i++) assert.equal((await lookupOrder({ order_number: String(5000 + i) }, 'guesser')).verified, false)
+  assert.equal(((await lookupOrder({ order_number: '1001' }, 'guesser')) as { reason: string }).reason, 'too_many_attempts')
+  assert.equal(settings().orderEmailRequired, false)
+  assert.match(settings().prompt, /only need the order number/)
 })

@@ -1,6 +1,6 @@
 import { BRAND, HQ_LOGO_URL } from './brand-icon'
 import { tintFilter } from './css-tint'
-import { AUTO_AGENT_PROMPT } from './default-prompt'
+import { AUTO_AGENT_PROMPT, ORDER_RULES_EMAIL, ORDER_RULES_NUMBER } from './default-prompt'
 
 const env = (k: string, d = '') => (process.env[k] ?? '').trim() || d
 const bool = (k: string, d = true) => { const v = env(k).toLowerCase(); return v === '' ? d : !['false', '0', 'no', 'off'].includes(v) }
@@ -36,7 +36,9 @@ function voiceProvider(): 'browser' | 'elevenlabs' | 'azure' {
 
 export function settings() {
   const businessName = env('BUSINESS_NAME', 'GloryGain')
+  const orderEmailRequired = bool('ORDER_EMAIL_REQUIRED', false)
   const prompt = (env('AGENT_PROMPT') || AUTO_AGENT_PROMPT).replaceAll('{{SUPPORT_EMAIL}}', env('SUPPORT_EMAIL', 'support@glorygain.com'))
+    .replaceAll('{{ORDER_IDENTITY_RULES}}', orderEmailRequired ? ORDER_RULES_EMAIL : ORDER_RULES_NUMBER)
   return {
     widgetKey: env('WIDGET_KEY'),
     businessName,
@@ -65,11 +67,12 @@ export function settings() {
     shopAdminToken: env('SHOPIFY_ADMIN_ACCESS_TOKEN'), // only for an older admin-created custom app
     shopApiVersion: env('SHOPIFY_API_VERSION', '2026-10'),
     orderLookup: bool('ORDER_LOOKUP_ENABLED'),
+    orderEmailRequired, // false = the order number alone shows status and tracking; the email unlocks items and amounts
     storeKnowledge: bool('STORE_KNOWLEDGE_ENABLED'),
     supportEmail: env('SUPPORT_EMAIL', 'support@glorygain.com'),
     leadMode: env('LEAD_MODE', 'support') === 'sales' ? 'sales' as const : 'support' as const,
     allowedDomains: env('ALLOWED_DOMAINS').split(/[\s,;]+/).map((d) => d.toLowerCase().replace(/^[a-z][a-z0-9+.-]*:\/\//, '').split(/[/?#]/)[0].replace(/:\d+$/, '')).filter(Boolean),
-    greeting: env('WIDGET_GREETING', "Hi! I'm the GloryGain assistant. Ask me about your order, our supplements, shipping or returns. To check an order, have your order number and email ready."),
+    greeting: env('WIDGET_GREETING', "Hi! I'm the GloryGain assistant. Ask me about your order, our supplements, shipping or returns. To check an order, just tell me your order number."),
     voiceEnabled: bool('VOICE_ENABLED'),
     chatEnabled: bool('CHAT_ENABLED'),
   }
@@ -125,6 +128,7 @@ export function publicConfig(baseUrl = '') {
     voiceAnimation: env('WIDGET_VOICE_ANIMATION', 'volt') === 'classic' ? 'classic' : 'volt',
     voiceStageColor: env('WIDGET_VOICE_STAGE_COLOR', '#FFFFFF'),
     voiceRingColor: env('WIDGET_VOICE_RING_COLOR', BRAND),
+    voiceRingSolid: env('WIDGET_VOICE_RING_STYLE', 'solid') !== 'soft', // solid = bars in exactly this colour; soft = translucent bars with a glow
     voiceDiscColor: env('WIDGET_VOICE_DISC_COLOR', 'none'), // none = no disc: the logo sits in the ring on its own
     voiceLogoColor: env('WIDGET_VOICE_LOGO_COLOR', BRAND),
     subtitleColor: env('WIDGET_SUBTITLE_COLOR', '#FFFFFF'),

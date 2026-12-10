@@ -306,7 +306,7 @@
         isOpen = !!open; wrap.classList.toggle("open", isOpen);
         btn.setAttribute("aria-expanded", isOpen ? "true" : "false");
         el.boltg.setAttribute("opacity", isOpen ? "0" : "1"); el.xg.setAttribute("opacity", isOpen ? "1" : "0");
-        if (isOpen) { hideBubble(true); endStrike(); }
+        if (isOpen) { hideBubble(false); endStrike(); } else scheduleBubble();
         syncPulse();
       }
       btn.addEventListener("click", function () { o.onToggle(); });
@@ -327,14 +327,15 @@
       var nudgeEl = document.createElement("div"); nudgeEl.className = "lb-nudge";
       nudgeEl.appendChild(card); nudgeEl.appendChild(tail); nudgeEl.appendChild(bx);
       floatEl.appendChild(nudgeEl); bubble.appendChild(floatEl);
-      var BKEY = (o.storageKey || "closer_launcher_bubble") + "_dismissed", bubbleOn = false, bubbleT = 0, memDismissed = false;
+      var BKEY = (o.storageKey || "closer_launcher_bubble") + "_x2",   // _x2: only the x counts (earlier versions also counted opening the chat)
+      bubbleOn = false, bubbleT = 0, memDismissed = false;
       function dismissedNow() { if (memDismissed) return true; if (P.bubbleDays <= 0) return false; try { var t0 = +localStorage.getItem(BKEY); return !!t0 && (Date.now() - t0) < P.bubbleDays * 86400000; } catch (e) { return false; } }
       function remember() { memDismissed = true; if (P.bubbleDays > 0) { try { localStorage.setItem(BKEY, String(Date.now())); } catch (e) { /* blocked storage: lasts for this page view */ } } }
       function showBubble(force) { if (bubbleOn || isOpen || !lines.length) return; if (!force && (P.bubble < 0.5 || dismissedNow())) return; bubbleOn = true; bubble.classList.remove("leaving"); bubble.classList.add("show"); }
       function hideBubble(rem) { clearTimeout(bubbleT); if (rem) remember(); if (!bubbleOn) return; bubbleOn = false; bubble.classList.remove("show"); bubble.classList.add("leaving"); setTimeout(function () { if (!bubbleOn) bubble.classList.remove("leaving"); }, 200); }
       function scheduleBubble() { clearTimeout(bubbleT); if (P.bubble >= 0.5 && lines.length && !isOpen && !dismissedNow() && !bubbleOn) bubbleT = setTimeout(function () { showBubble(false); }, P.bubbleDelay * 1000); }
       bx.addEventListener("click", function (e) { e.stopPropagation(); hideBubble(true); btn.focus(); });
-      card.addEventListener("click", function () { hideBubble(true); o.onOpen(); });
+      card.addEventListener("click", function () { hideBubble(false); o.onOpen(); });
       area.appendChild(bubble); area.appendChild(wrap);
 
       // ---- the poses: each style is a function of time (ms since it began) that says where the whole bolt is (dy in badge units)
@@ -906,7 +907,8 @@
       c.closeButtonColor = hx(raw.closeButtonColor);
       c.subtitleColor = hx(raw.subtitleColor);
       c.launcherBg = hx(raw.launcherBg);                           // optional; solid tile behind the launcher logo
-      c.logoTint = hx(raw.logoTint);                               // optional; the logo in one flat colour
+      c.logoTint = hx(raw.logoTint);
+      c.voiceRingSolid = raw.voiceRingSolid !== false;              // bars in the exact ring colour, no halo at rest (false = the soft, translucent look)                               // optional; the logo in one flat colour
       c.logoFilter = typeof raw.logoFilter === "string" && /^[a-z0-9()%. -]{0,240}$/.test(raw.logoFilter) ? raw.logoFilter : "";   // CSS filter that paints <img> logos in logoTint                     // optional; empty = the title colour, faded
       c.sendButtonColor = hx(raw.sendButtonColor);                 // optional; empty = the header colour
       c.bubbleShadow = raw.bubbleShadow !== false;                 // false = flat message bubbles
@@ -2447,7 +2449,7 @@
         // stage + glow
         ctx.fillStyle = css(col.stage); ctx.fillRect(0, 0, w, h);
         var glow = ctx.createRadialGradient(cx, cy, r0 * 0.4, cx, cy, m * 0.5);
-        glow.addColorStop(0, css(col.ring, 0.1 + level * 0.24)); glow.addColorStop(1, css(col.ring, 0));
+        glow.addColorStop(0, css(col.ring, o.solid ? level * 0.18 : 0.1 + level * 0.24)); glow.addColorStop(1, css(col.ring, 0));   // solid: no halo at rest, so the stage stays its own colour
         ctx.fillStyle = glow; ctx.fillRect(0, 0, w, h);
         // bars
         var speed = reduce ? 0.2 : 0.6 + level * 2.4, sweep = t * 2.4;
@@ -2460,7 +2462,7 @@
           bars[i] = ease(bars[i], len, 0.35, 0.12, dt);
           var near = Math.cos(a - sweep); near = near > 0 ? Math.pow(near, 6) * think : 0;   // thinking: a soft light travels round
           var r1 = r0 + m * 0.018, r2 = r1 + Math.max(2, bars[i]);
-          ctx.strokeStyle = css(near > 0.02 ? lift(col.ring, 0.45 * near) : col.ring, Math.min(1, 0.55 + 0.45 * wob * (0.3 + level) + near * 0.4));
+          ctx.strokeStyle = css(near > 0.02 ? lift(col.ring, 0.45 * near) : col.ring, o.solid ? 1 : Math.min(1, 0.55 + 0.45 * wob * (0.3 + level) + near * 0.4));   // solid: the exact brand colour
           ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); ctx.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2); ctx.stroke();
         }
         // disc, with a soft light from the top left so a flat brand colour still looks finished
@@ -2753,7 +2755,7 @@
         vizCustom = !!(cfg.animation && cfg.animation.codeVersion);
         viz = vizCustom
           ? createSandboxedVisualizer($("voice-canvas"), { base: base, src: scriptSrc(), options: scriptOptions(), preview: !!opts.preview })
-          : cfg.voiceAnimation === "volt" ? createVoltRing($("voice-canvas"), { colors: voltColors, art: base.art, fallback: cfg.logoFallbackUrl, tint: cfg.logoTint })
+          : cfg.voiceAnimation === "volt" ? createVoltRing($("voice-canvas"), { colors: voltColors, art: base.art, fallback: cfg.logoFallbackUrl, tint: cfg.logoTint, solid: cfg.voiceRingSolid })
           : createVisualizer($("voice-canvas"), base);
       }
       return viz;
