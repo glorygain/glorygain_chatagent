@@ -1,13 +1,13 @@
 import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { installFetchMock, baseEnv, state, calls } from './helpers'
+import { installFetchMock, baseEnv, state, calls, lastLlmBodies } from './helpers'
 import { lookupOrder, normalizeEmail, normalizeOrderNumber } from '@/lib/orders'
 import { settings } from '@/lib/config'
 import { _resetLimits } from '@/lib/limit'
 import { _resetShopifyToken } from '@/lib/shopify'
 import { knowledgeInfo, _resetKnowledge, storeKnowledge } from '@/lib/store-knowledge'
 
-beforeEach(() => { baseEnv(); installFetchMock(); _resetLimits(); _resetShopifyToken(); _resetKnowledge(); state.emailRedacted = false; state.tokenRequests = 0; state.staleFirstToken = false })
+beforeEach(() => { baseEnv(); installFetchMock(); _resetLimits(); _resetShopifyToken(); _resetKnowledge(); state.emailRedacted = false; state.tokenRequests = 0; state.staleFirstToken = false; state.searchMisses = false; state.orderFetches = 0 })
 
 test('normalizes spoken / typed details', () => {
   assert.equal(normalizeOrderNumber(' order #1001 '), '#1001')
@@ -56,8 +56,12 @@ test('after 5 wrong pairs the visitor is locked out, even with the right pair', 
   assert.equal((await lookupOrder({ order_number: '1001', email: 'jane.doe@example.com' }, 'someone-else')).verified, true)
 })
 
-test('rejects junk / injection-shaped input without calling Shopify', async () => {
-  const r = await lookupOrder({ order_number: '1001" OR name:*', email: 'jane.doe@example.com' }, 'ip4')
+test('injection-shaped input never reaches the search; junk without a number is refused without calling Shopify', async () => {
+  await lookupOrder({ order_number: '1001" OR name:*', email: 'jane.doe@example.com' }, 'ip4')
+  const q = calls.filter((c) => c.url.includes('graphql')).map((c) => JSON.parse(String(c.init.body))).find((b) => b.query.includes('OrderLookup'))!.variables.q
+  assert.equal(q, 'email:"jane.doe@example.com" OR name:"#1001" OR name:"1001"')
+  calls.length = 0
+  const r = await lookupOrder({ order_number: '" OR name:*', email: 'jane.doe@example.com' }, 'ip4b')
   assert.equal((r as { reason: string }).reason, 'invalid_input')
   assert.equal(calls.filter((c) => c.url.includes('graphql')).length, 0)
 })
@@ -169,4 +173,27 @@ test('nothing found with an older token: asks once more with a new one (scope ap
     await lookupOrder({ order_number: '8888' }, 'ip-s1')            // a fresh token is not renewed again for a miss
     assert.equal(state.tokenRequests, 2)
   } finally { Date.now = realNow }
+})
+
+test('the search misses the order: found by scanning recent order names, then fetched by id', async () => {
+  process.env.ORDER_EMAIL_REQUIRED = 'false'
+  state.searchMisses = true
+  const r = await lookupOrder({ order_number: 'GG#1001?' }, 'ip-scan')
+  assert.equal(r.verified, true)
+  assert.equal(r.verified && r.order_number, '#1001')
+  assert.equal(state.orderFetches, 1)
+})
+
+test('order number is picked out of messy input ("order no. GG #1001,")', async () => {
+  process.env.ORDER_EMAIL_REQUIRED = 'false'
+  assert.equal((await lookupOrder({ order_number: 'order no. GG #1001,' }, 'ip-messy')).verified, true)
+})
+
+test('Haiku 5 requests turn thinking off; other models get room to think', async () => {
+  const { complete } = await import('@/lib/llm')
+  lastLlmBodies.length = 0
+  await complete({ model: 'claude-haiku-5-5', apiKey: 'sk-ant-test-key-123456', system: 's', messages: [{ role: 'user', content: 'hi' }], maxTokens: 300 })
+  assert.deepEqual(lastLlmBodies[0].thinking, { type: 'disabled' }); assert.equal(lastLlmBodies[0].max_tokens, 300)
+  await complete({ model: 'claude-sonnet-5-5', apiKey: 'sk-ant-test-key-123456', system: 's', messages: [{ role: 'user', content: 'hi' }], maxTokens: 300 })
+  assert.equal(lastLlmBodies[1].thinking, undefined); assert.equal(lastLlmBodies[1].max_tokens, 4096)
 })

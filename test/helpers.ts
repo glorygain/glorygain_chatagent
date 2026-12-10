@@ -29,13 +29,15 @@ export const KNOWLEDGE = {
 
 export type Call = { url: string; init: RequestInit & { body?: unknown } }
 export const calls: Call[] = []
-export const state = { emailRedacted: false, tokenRequests: 0, elevenHang: false, noContentScopes: false, staleFirstToken: false }
+export const lastLlmBodies: Array<Record<string, unknown>> = []
+export const state = { emailRedacted: false, tokenRequests: 0, elevenHang: false, noContentScopes: false, staleFirstToken: false, searchMisses: false, orderFetches: 0 }
 
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } })
 const sse = (events: unknown[]) => new Response(events.map((e) => `event: x\ndata: ${JSON.stringify(e)}\n\n`).join(''), { headers: { 'content-type': 'text/event-stream' } })
 
 /** Anthropic: if the last user turn is plain text mentioning an order + email -> "Let me check." + tool_use; after a tool_result -> answer from it. */
 function anthropic(body: { stream?: boolean; messages: Array<{ role: string; content: unknown }>; tools?: unknown[] }) {
+  lastLlmBodies.push(body as unknown as Record<string, unknown>)
   const last = body.messages[body.messages.length - 1]
   let text: string, tool: { id: string; name: string; input: Record<string, string> } | null = null
   if (Array.isArray(last.content) && (last.content[0] as { type: string }).type === 'tool_result') {
@@ -86,11 +88,18 @@ export function installFetchMock() {
     if (url === 'https://glorygain.myshopify.com/admin/oauth/access_token') { state.tokenRequests++; return json({ access_token: state.staleFirstToken && state.tokenRequests === 1 ? 'shpat_stale' : 'shpat_test_token', scope: 'read_orders', expires_in: 86399 }) }
     if (url.startsWith('https://glorygain.myshopify.com/admin/api/')) {
       const b = JSON.parse(String(init.body))
+      const stale = (init.headers as Record<string, string>)['X-Shopify-Access-Token'] === 'shpat_stale'   // issued before read_all_orders
+      const redact = state.emailRedacted ? { errors: [{ message: 'This app is not approved to use the email field.' }] } : {}
       if (b.query.includes('OrderLookup')) {
         const match = /"#?(\w+)"/.exec(b.variables.q)?.[1]
-        const stale = (init.headers as Record<string, string>)['X-Shopify-Access-Token'] === 'shpat_stale'   // issued before read_all_orders
-        const nodes = match === '1001' && !stale ? [{ ...ORDER, email: state.emailRedacted ? null : ORDER.email }] : []
-        return json({ data: { orders: { nodes } }, ...(state.emailRedacted ? { errors: [{ message: 'This app is not approved to use the email field.' }] } : {}) })
+        const nodes = match === '1001' && !stale && !state.searchMisses ? [{ id: 'gid://shopify/Order/1', name: ORDER.name }] : []
+        return json({ data: { orders: { nodes } } })
+      }
+      if (b.query.includes('OrderNames')) return json({ data: { orders: { nodes: stale ? [] : [{ id: 'gid://shopify/Order/2', name: '#1000' }, { id: 'gid://shopify/Order/1', name: ORDER.name }] } } })
+      if (b.query.includes('OrderById')) {
+        state.orderFetches++
+        const order = b.variables.id === 'gid://shopify/Order/1' ? { ...ORDER, email: state.emailRedacted ? null : ORDER.email } : null
+        return json({ data: { order }, ...redact })
       }
       if (b.query.includes('KnowledgeShop')) return json({ data: { shop: KNOWLEDGE.shop, collections: KNOWLEDGE.collections } })
       if (b.query.includes('KnowledgeProducts')) return json({ data: { products: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: KNOWLEDGE.products.nodes } } })

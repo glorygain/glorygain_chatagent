@@ -13,9 +13,7 @@ import { spokenEmail } from './spoken-email'
  * - Only what a customer needs is returned: no address, phone, payment or customer-account details.
  */
 
-const ORDER_QUERY = `query OrderLookup($q: String!) {
-  orders(first: 25, query: $q, sortKey: CREATED_AT, reverse: true) {
-    nodes {
+const ORDER_FIELDS = `
       name email createdAt processedAt cancelledAt cancelReason closed
       displayFinancialStatus displayFulfillmentStatus returnStatus statusPageUrl
       totalPriceSet { presentmentMoney { amount currencyCode } }
@@ -26,15 +24,21 @@ const ORDER_QUERY = `query OrderLookup($q: String!) {
       discountCodes
       shippingLines(first: 3) { nodes { title } }
       lineItems(first: 30) { nodes { title variantTitle quantity currentQuantity originalTotalSet { presentmentMoney { amount currencyCode } } } }
-      fulfillments(first: 10) {
+      fulfillments(first: 5) {
         status displayStatus createdAt inTransitAt deliveredAt estimatedDeliveryAt
         trackingInfo(first: 5) { number url company }
-        fulfillmentLineItems(first: 30) { nodes { quantity lineItem { title } } }
+        fulfillmentLineItems(first: 20) { nodes { quantity lineItem { title } } }
       }
       refunds(first: 5) { createdAt totalRefundedSet { presentmentMoney { amount currencyCode } } }
-    }
-  }
+`
+// Shopify refuses a query whose worst-case cost is over 1000 points, so the search asks only for ids and names, and the full
+// details are fetched for the matching order alone (one order with these fields costs about 250 points).
+const ORDER_QUERY = `query OrderLookup($q: String!) {
+  orders(first: 10, query: $q, sortKey: CREATED_AT, reverse: true) { nodes { id name } }
 }`
+// Fallback when the search finds nothing: the most recent orders' names, matched here, then the one order fetched by id.
+const RECENT_NAMES = `query OrderNames { orders(first: 250, sortKey: CREATED_AT, reverse: true) { nodes { id name } } }`
+const ORDER_BY_ID = `query OrderById($id: ID!) { order(id: $id) { ${ORDER_FIELDS} } }`
 
 type Money = { presentmentMoney: { amount: string; currencyCode: string } } | null
 interface OrderNode {
@@ -129,8 +133,10 @@ const NO_MATCH = { verified: false as const, reason: 'not_found_or_mismatch' as 
 export async function lookupOrder(input: { order_number?: unknown; email?: unknown }, visitor: string, opts: { emailRequired?: boolean } = {}): Promise<LookupResult> {
   const emailRequired = opts.emailRequired ?? ['true', '1', 'yes', 'on'].includes(String(process.env.ORDER_EMAIL_REQUIRED ?? '').trim().toLowerCase())
   if (!shopifyConfigured()) return { verified: false, reason: 'unavailable', message: 'Order lookup is not connected yet. Offer to have the support team follow up.' }
-  if (!/^[A-Za-z0-9#\s.:-]{1,40}$/.test(String(input.order_number ?? '').trim())) return { verified: false, reason: 'invalid_input', message: 'Both a valid order number and the checkout email address are needed.' }
-  const num = normalizeOrderNumber(input.order_number)
+  // Take the order-number-shaped part of what was passed ("GG#1063?", "order no. 1063", "#1063,"); only letters, digits, # and -
+  // ever reach the search, so nothing else in the input can change the query.
+  const picked = /(?:[A-Za-z]{1,6}\s*)?#?\s*\d{1,15}(?:-\d{1,4})?/.exec(String(input.order_number ?? '').slice(0, 60).replace(/^\s*order\s*(no\.?|number|num)?\s*/i, ''))?.[0] ?? ''
+  const num = normalizeOrderNumber(picked)
   const rawEmail = normalizeEmail(input.email)
   const email = EMAIL_RE.test(rawEmail) && rawEmail.length <= 254 ? rawEmail : ''
   const digits = orderDigits(num)
@@ -151,17 +157,35 @@ export async function lookupOrder(input: { order_number?: unknown; email?: unkno
   // Orders are found by the customer's email OR by the number (with or without the store's prefix, e.g. "GG#1063"),
   // then BOTH must match below. EMAIL_RE allows no quotes or backslashes, so the values cannot break out of the query.
   const q = [email ? `email:"${email}"` : '', `name:"#${digits}"`, `name:"${digits}"`, num !== digits && num !== `#${digits}` ? `name:"${num}"` : ''].filter(Boolean).join(' OR ')
-  let data
+  type Hit = { id: string; name: string }
+  const scrubbed = (errs: Array<{ message: string }>) => errs.map((e) => String(e.message).replace(/[^\s@"]+@[^\s@"]+/g, '[email]').slice(0, 160))
+  let hits: Hit[] = []
   try {
-    ({ data } = await adminGraphql<{ orders: { nodes: OrderNode[] } }>(ORDER_QUERY, { q }))
+    const search = async (fresh: boolean) => {
+      const r = await adminGraphql<{ orders: { nodes: Hit[] } }>(ORDER_QUERY, { q }, { freshToken: fresh })
+      if (r.errors.length) console.error('[orders] search errors:', JSON.stringify(scrubbed(r.errors)))
+      return (r.data?.orders?.nodes ?? []).filter((o) => orderDigits(o.name) === digits)
+    }
+    hits = await search(false)
     // Nothing found with a token issued over 10 minutes ago: it may predate a newly approved scope (read_all_orders shows orders
     // older than 60 days). Ask once more with a new token. Throttled by the token's age, so guessing cannot flood Shopify.
-    if (!(data?.orders?.nodes ?? []).some((o) => orderDigits(o.name) === digits) && tokenAge() > 600_000) {
-      ({ data } = await adminGraphql<{ orders: { nodes: OrderNode[] } }>(ORDER_QUERY, { q }, { freshToken: true }))
+    if (!hits.length && tokenAge() > 600_000) hits = await search(true)
+    if (!hits.length) {
+      // Shopify's search can still miss an order (search index, prefixes like "GG#"): look through the recent orders' names.
+      const names = await adminGraphql<{ orders: { nodes: Hit[] } }>(RECENT_NAMES)
+      hits = (names.data?.orders?.nodes ?? []).filter((o) => orderDigits(o.name) === digits)
+      console.log('[orders] search found nothing; recent-orders scan', JSON.stringify({ scanned: names.data?.orders?.nodes?.length ?? 0, found: hits.length, errors: scrubbed(names.errors) }))
     }
   } catch (e) { console.error('[orders] lookup failed:', (e as Error).message); return { verified: false, reason: 'unavailable', message: 'The order system is not reachable right now. Offer to have the support team follow up.' } }
 
-  const candidates = (data?.orders?.nodes ?? []).filter((o) => orderDigits(o.name) === digits)
+  const candidates: OrderNode[] = []
+  try {
+    for (const h of hits.slice(0, 3)) {
+      const one = await adminGraphql<{ order: OrderNode | null }>(ORDER_BY_ID, { id: h.id })
+      if (one.errors.length) console.error('[orders] order errors:', JSON.stringify(scrubbed(one.errors)))
+      if (one.data?.order) candidates.push(one.data.order)
+    }
+  } catch (e) { console.error('[orders] order fetch failed:', (e as Error).message); return { verified: false, reason: 'unavailable', message: 'The order system is not reachable right now. Offer to have the support team follow up.' } }
   if (!emailRequired) {
     if (!candidates.length) {
       await overLimit('order-fail', visitor, 5, 3600)

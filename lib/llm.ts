@@ -29,7 +29,12 @@ function body(req: LlmRequest, messages: ApiMessage[], toolsAllowed: boolean) {
   const system = req.reference
     ? [{ type: 'text', text: req.system }, { type: 'text', text: req.reference, cache_control: { type: 'ephemeral' } }]
     : req.system
-  const b: Record<string, unknown> = { model: req.model, max_tokens: req.maxTokens, system, messages }
+  // Current models think before answering by default, and that thinking counts toward max_tokens: with a short reply limit it
+  // can use up the whole budget and leave no text ("empty response"). Haiku 5 models can turn thinking off (quicker replies, which
+  // suits chat and voice); for any other model the budget gets room for thinking, and the prompt keeps the reply itself short.
+  const noThinking = /^claude-haiku-5/.test(req.model)
+  const b: Record<string, unknown> = { model: req.model, max_tokens: noThinking ? req.maxTokens : Math.max(req.maxTokens, 4096), system, messages }
+  if (noThinking) b.thinking = { type: 'disabled' }
   if (req.tools?.length && req.runTool) { b.tools = req.tools; if (!toolsAllowed) b.tool_choice = { type: 'none' } }
   return b
 }
