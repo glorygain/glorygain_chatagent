@@ -610,8 +610,8 @@
     ".avatar.plain img{object-fit:contain;border-radius:0;background:none}",
     ".header-text{flex:1;min-width:0;position:relative;top:2px}",
     ".header-name{font-family:var(--cw-head-font,'Bebas Neue'),sans-serif;font-weight:var(--cw-head-weight,400);text-transform:var(--cw-title-case,uppercase);font-size:var(--cw-title-size);color:var(--cw-title);letter-spacing:.5px;line-height:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
-    ".header-sub{font-family:var(--cw-sub-font,'DM Sans'),sans-serif;font-weight:var(--cw-sub-weight,200);font-size:16px;color:var(--cw-sub-color,var(--cw-title));opacity:var(--cw-sub-opacity,.7);letter-spacing:.2px;margin-top:3px;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
-    "@media (max-width:480px){.header-name{font-size:calc(var(--cw-title-size) * .78)}.header-sub{font-size:13px}}",
+    ".header-sub{font-family:var(--cw-sub-font,'DM Sans'),sans-serif;font-weight:var(--cw-sub-weight,200);font-size:var(--cw-sub-size,16px);color:var(--cw-sub-color,var(--cw-title));opacity:var(--cw-sub-opacity,.7);letter-spacing:.2px;padding-top:var(--cw-sub-gap,3px);line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+    "@media (max-width:480px){.header-name{font-size:calc(var(--cw-title-size) * .78)}.header-sub{font-size:min(13px,var(--cw-sub-size,13px))}}",
     ".header-sub:empty{display:none}",
     /* masthead: the two interaction-mode icons */
     ".mode-switch{display:flex;align-items:center;gap:6px;flex-shrink:0;transition:opacity .35s ease}",
@@ -692,9 +692,9 @@
     ".voice-stage{position:relative;flex:1;min-height:0;overflow:hidden;color:var(--cw-stage-ink);background:var(--cw-ground)}",
     ".voice-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}",
     ".voice-status{position:absolute;left:0;right:0;bottom:46px;padding:0 24px;text-align:center;font:500 17px var(--cw-font),'Barlow',sans-serif;color:var(--cw-voice-status,var(--cw-stage-ink));min-height:22px}",
-    ".voice-retry{position:absolute;left:50%;bottom:82px;transform:translateX(-50%);padding:9px 20px;border:0;border-radius:999px;cursor:pointer;background:var(--cw-primary);color:var(--cw-on-primary);font:600 15px var(--cw-font),'Barlow',sans-serif;white-space:nowrap}",
+    ".voice-retry{position:absolute;left:50%;bottom:100px;transform:translateX(-50%);padding:9px 20px;border:0;border-radius:999px;cursor:pointer;background:var(--cw-retry-bg,var(--cw-primary));color:var(--cw-retry-ink,var(--cw-on-primary));font:600 15px var(--cw-font),'Barlow',sans-serif;white-space:nowrap}",
     ".voice-foot{position:absolute;left:0;right:0;bottom:12px;text-align:center;font-size:13px;color:var(--cw-voice-foot,var(--cw-stage-ink-60));letter-spacing:.2px}",
-    ".voice-foot a{color:var(--cw-voice-foot,var(--cw-link));text-decoration:none;font-weight:600}",
+    ".voice-foot a{color:var(--cw-voice-foot,var(--cw-stage-link,var(--cw-link)));text-decoration:none;font-weight:600}",
     ".voice-slot{position:absolute;left:0;right:0;bottom:0;z-index:4;background:#fff;color:#1a1a18;padding:16px 18px 18px;border-radius:18px 18px 0 0;transform:translateY(110%);transition:transform .38s cubic-bezier(.2,.8,.2,1)}",
     ".voice-slot.open{transform:none;box-shadow:0 -10px 30px rgba(0,0,0,.25)}",
     ".voice-hud{position:absolute;left:8px;top:8px;z-index:3;margin:0;padding:6px 8px;max-width:calc(100% - 16px);font:11px/1.4 ui-monospace,Menlo,Consolas,monospace;color:#2A2418;background:rgba(255,255,255,.72);border-radius:6px;white-space:pre-wrap;pointer-events:none}",
@@ -906,6 +906,9 @@
       var hx = function (v) { return typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : ""; };
       c.closeButtonColor = hx(raw.closeButtonColor);
       c.subtitleColor = hx(raw.subtitleColor);
+      c.subtitleSize = Number(raw.subtitleSize) >= 10 && Number(raw.subtitleSize) <= 24 ? Math.round(Number(raw.subtitleSize)) : 0;   // px; 0 = the default
+      c.subtitleGap = Number(raw.subtitleGap) >= 0 && Number(raw.subtitleGap) <= 20 && raw.subtitleGap !== "" && raw.subtitleGap != null ? Math.round(Number(raw.subtitleGap)) : null;   // px above the subtitle
+      c.startBgColor = hx(raw.startBgColor);                       // optional; the start screen (empty = follows the voice stage)
       c.launcherBg = hx(raw.launcherBg);                           // optional; solid tile behind the launcher logo
       c.logoTint = hx(raw.logoTint);
       c.voiceRingSolid = raw.voiceRingSolid !== false;              // bars in the exact ring colour, no halo at rest (false = the soft, translucent look)                               // optional; the logo in one flat colour
@@ -973,6 +976,7 @@
         el.innerHTML = cfg.poweredByName ? "Powered by " + (cfg.poweredByUrl ? '<a href="' + escapeHtml(cfg.poweredByUrl) + '" target="_blank" rel="noopener">' + escapeHtml(cfg.poweredByName) + "</a>" : escapeHtml(cfg.poweredByName)) : "";
       });
       var top = cfg.topbarColor, icon = cfg.accent;
+      var startBg = cfg.startBgColor || cfg.voiceStageColor;   // the Chat / Voice start screen (follows the voice stage unless set)
       var vars = {
         "--cw-font": "'" + String(cfg.font).replace(/['"\\;{}<>]/g, "") + "'",
         "--cw-topbar": top,
@@ -997,16 +1001,22 @@
         "--cw-on-user": luminance(cfg.userBubbleColor) > 0.36 ? (luminance(cfg.textColor) < 0.2 ? cfg.textColor : "#1A1A1A") : "#FFFFFF",
         "--cw-bot-bubble": cfg.assistantBubbleColor,
         "--cw-ground": cfg.voiceStageColor || mix(top, "#FFFFFF", 0.72),
-        "--cw-choice-hover": cfg.voiceStageColor ? rgba(icon, 0.14) : rgba(top, 0.24),
-        "--cw-choice-text": cfg.voiceStageColor && luminance(cfg.voiceStageColor) > 0.36 && luminance(icon) > 0.3 ? "#1A1A1A" : "inherit",   // a light brand colour on a light stage: deeper shade so the labels stay readable
-        "--cw-start-a": cfg.voiceStageColor ? mix(cfg.voiceStageColor, "#FFFFFF", 0.55) : mix(top, "#FFFFFF", 0.975),
-        "--cw-start-b": cfg.voiceStageColor || mix(top, "#FFFFFF", 0.86),
+        "--cw-choice-hover": startBg ? rgba(icon, 0.14) : rgba(top, 0.24),
+        "--cw-choice-text": startBg && luminance(startBg) > 0.36 && luminance(icon) > 0.3 ? "#1A1A1A" : "inherit",   // a light brand colour on a light screen: deeper shade so the labels stay readable
+        "--cw-start-a": startBg ? mix(startBg, "#FFFFFF", 0.55) : mix(top, "#FFFFFF", 0.975),
+        "--cw-start-b": startBg || mix(top, "#FFFFFF", 0.86),
         "--cw-stage-ink": stageInk(),
         "--cw-stage-ink-60": rgba(stageInk(), 0.6),
         "--cw-title-size": cfg.topbarFontSize + "px",
         "--cw-msg-size": cfg.messageFontSize + "px",
         "--cw-icon-size": cfg.iconSize + "px",
       };
+      if (cfg.subtitleSize) vars["--cw-sub-size"] = cfg.subtitleSize + "px";
+      if (cfg.subtitleGap != null) vars["--cw-sub-gap"] = cfg.subtitleGap + "px";
+      var darkStage = cfg.voiceStageColor && luminance(cfg.voiceStageColor) <= 0.36;
+      vars["--cw-stage-link"] = darkStage ? stageInk() : "";
+      if (darkStage) vars["--cw-stage-ink-60"] = "#FFFFFF";   // a dark stage: all its text in plain white
+      vars["--cw-retry-bg"] = darkStage ? icon : ""; vars["--cw-retry-ink"] = darkStage ? onColor(icon) : "";
       if (cfg.subtitleColor) { vars["--cw-sub-color"] = cfg.subtitleColor; vars["--cw-sub-opacity"] = "1"; }
       if (cfg.sendButtonColor) { vars["--cw-send-bg"] = cfg.sendButtonColor; vars["--cw-send-bg-hover"] = luminance(cfg.sendButtonColor) < 0.05 ? mix(cfg.sendButtonColor, "#FFFFFF", 0.14) : mix(cfg.sendButtonColor, "#000000", 0.16); }
       if (!cfg.bubbleShadow) vars["--cw-bubble-shadow"] = "none";
@@ -2723,7 +2733,7 @@
     var vizCustom = false;              // the running visualizer is a sandboxed script (not the built-in one)
     var viz = null;                     // created when Voice mode first opens: its canvas has to be visible to be measured
     // text on the Voice stage: the classic tint, or plain dark/light on a chosen stage colour
-    function stageInk() { var st = cfg.voiceStageColor; if (!st) return mix(cfg.accent, "#1A1A1A", 0.55); return luminance(st) > 0.36 ? "#2A251C" : "#F3EEE4"; }
+    function stageInk() { var st = cfg.voiceStageColor; if (!st) return mix(cfg.accent, "#1A1A1A", 0.55); return luminance(st) > 0.36 ? "#2A251C" : "#FFFFFF"; }
     function voltColors() {
       var st = cfg.voiceStageColor || "#161614", ring = cfg.voiceRingColor || cfg.accent || "#D4FF00";
       return { stage: st, ring: ring, disc: cfg.voiceDiscColor || ring, icon: cfg.voiceLogoColor || st, iconPath: cfg.voiceIconPath };

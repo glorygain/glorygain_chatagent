@@ -126,12 +126,15 @@ export function publicConfig(baseUrl = '') {
     contactTeam: env('WIDGET_CONTACT_TEAM', 'the GloryGain team'),
     // Voice screen animation: volt = ring of bars that moves with the voice around the GloryGain icon; classic = the original
     voiceAnimation: env('WIDGET_VOICE_ANIMATION', 'volt') === 'classic' ? 'classic' : 'volt',
-    voiceStageColor: env('WIDGET_VOICE_STAGE_COLOR', '#FFFFFF'),
+    voiceStageColor: env('WIDGET_VOICE_STAGE_COLOR', '#000000'),
     voiceRingColor: env('WIDGET_VOICE_RING_COLOR', BRAND),
     voiceRingSolid: env('WIDGET_VOICE_RING_STYLE', 'solid') !== 'soft', // solid = bars in exactly this colour; soft = translucent bars with a glow
     voiceDiscColor: env('WIDGET_VOICE_DISC_COLOR', 'none'), // none = no disc: the logo sits in the ring on its own
     voiceLogoColor: env('WIDGET_VOICE_LOGO_COLOR', BRAND),
     subtitleColor: env('WIDGET_SUBTITLE_COLOR', '#FFFFFF'),
+    subtitleSize: num('WIDGET_SUBTITLE_FONT_SIZE', 14), // px
+    subtitleGap: Number.isFinite(Number(env('WIDGET_SUBTITLE_GAP', '4'))) ? Number(env('WIDGET_SUBTITLE_GAP', '4')) : 4, // px above the subtitle
+    startBgColor: env('WIDGET_START_BG_COLOR', '#FFFFFF'), // the Chat / Voice start screen
     // The launcher: the logo on a solid tile (none = the logo on its own), and the logo painted in one colour (none = as uploaded)
     launcherBg: hexOrNone(env('WIDGET_LAUNCHER_BG_COLOR', '#000000')),
     logoTint: hexOrNone(env('WIDGET_LOGO_TINT', BRAND)),

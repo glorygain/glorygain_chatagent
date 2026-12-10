@@ -139,13 +139,15 @@ On the Voice screen, a ring of 72 bars in your brand yellow (#FED402) surrounds 
 | Setting | Default |
 |---|---|
 | `WIDGET_VOICE_ANIMATION` | `volt` (`classic` = the original animation) |
-| `WIDGET_VOICE_STAGE_COLOR` | `#FFFFFF` white (also tints the start screen) |
+| `WIDGET_VOICE_STAGE_COLOR` | `#000000` black voice screen (its text turns white) |
+| `WIDGET_START_BG_COLOR` | `#FFFFFF` start screen (Chat / Voice choice) |
 | `WIDGET_VOICE_RING_COLOR` | `#FED402` brand yellow |
 | `WIDGET_VOICE_RING_STYLE` | `solid`: bars in exactly the ring colour, no glow at rest (`soft` = translucent bars with a glow) |
 | `WIDGET_VOICE_DISC_COLOR` | `none`: no disc, the logo sits in the ring on its own (or a colour such as `#1A1A1A`) |
 | `WIDGET_CLOSE_BUTTON_COLOR` | `#FED402`: solid background of the launcher while the chat is open (black X) |
 | `WIDGET_TOPBAR_COLOR` | `#000000` header |
 | `WIDGET_SUBTITLE_COLOR` | `#FFFFFF` header subtitle |
+| `WIDGET_SUBTITLE_FONT_SIZE` / `WIDGET_SUBTITLE_GAP` | `14` / `4` (px) |
 | `WIDGET_ASSISTANT_BUBBLE_COLOR` / `WIDGET_USER_BUBBLE_COLOR` | `#DADADA` / `#EFEFEF` |
 | `WIDGET_MESSAGE_FONT_SIZE` | `14` (px) |
 | `WIDGET_SEND_BUTTON_COLOR` / `WIDGET_SEND_ICON_COLOR` | `#1A1A1A` / `#FED402` |
