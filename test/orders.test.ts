@@ -7,7 +7,7 @@ import { _resetLimits } from '@/lib/limit'
 import { _resetShopifyToken } from '@/lib/shopify'
 import { knowledgeInfo, _resetKnowledge, storeKnowledge } from '@/lib/store-knowledge'
 
-beforeEach(() => { baseEnv(); installFetchMock(); _resetLimits(); _resetShopifyToken(); _resetKnowledge(); state.emailRedacted = false; state.tokenRequests = 0 })
+beforeEach(() => { baseEnv(); installFetchMock(); _resetLimits(); _resetShopifyToken(); _resetKnowledge(); state.emailRedacted = false; state.tokenRequests = 0; state.staleFirstToken = false })
 
 test('normalizes spoken / typed details', () => {
   assert.equal(normalizeOrderNumber(' order #1001 '), '#1001')
@@ -153,4 +153,20 @@ test('order number only: unknown numbers count as failures, and guessing locks t
   assert.equal(((await lookupOrder({ order_number: '1001' }, 'guesser')) as { reason: string }).reason, 'too_many_attempts')
   assert.equal(settings().orderEmailRequired, false)
   assert.match(settings().prompt, /only need the order number/)
+})
+
+test('nothing found with an older token: asks once more with a new one (scope approved after the token was issued)', async () => {
+  process.env.ORDER_EMAIL_REQUIRED = 'false'
+  state.staleFirstToken = true
+  const realNow = Date.now
+  try {
+    await lookupOrder({ order_number: '7777' }, 'ip-s1')            // gets the (stale) token
+    assert.equal(state.tokenRequests, 1)
+    Date.now = () => realNow() + 11 * 60_000                         // 11 minutes later
+    const r = await lookupOrder({ order_number: 'GG#1001' }, 'ip-s1')
+    assert.equal(r.verified, true)
+    assert.equal(state.tokenRequests, 2)
+    await lookupOrder({ order_number: '8888' }, 'ip-s1')            // a fresh token is not renewed again for a miss
+    assert.equal(state.tokenRequests, 2)
+  } finally { Date.now = realNow }
 })

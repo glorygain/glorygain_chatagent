@@ -11,7 +11,10 @@ export class ShopifyError extends Error {
   constructor(readonly status: number, message: string) { super(message); this.name = 'ShopifyError' }
 }
 
-let cached: { token: string; exp: number; shop: string } | null = null
+let cached: { token: string; exp: number; shop: string; at: number } | null = null
+// A token carries the scopes the store had granted when it was issued. Renewing it hourly (Shopify allows 24 h) means newly
+// approved scopes, such as read_all_orders, reach every running server instance within the hour, not the next day.
+const MAX_TOKEN_AGE = 3600_000
 
 export function shopifyConfigured(): boolean {
   const s = settings()
@@ -39,15 +42,15 @@ async function accessToken(force = false): Promise<string> {
   const data = (await res.json()) as { access_token?: string; expires_in?: number }
   if (!data.access_token) throw new ShopifyError(502, 'token response had no access_token')
   const ttl = Math.max(300, Number(data.expires_in) || 86399)
-  cached = { token: data.access_token, exp: Date.now() + (ttl - 300) * 1000, shop }
+  cached = { token: data.access_token, exp: Date.now() + Math.min((ttl - 300) * 1000, MAX_TOKEN_AGE), shop, at: Date.now() }
   return cached.token
 }
 
 /** Runs a GraphQL Admin API query. Partial "errors" (e.g. a redacted protected field) are returned, not thrown. */
-export async function adminGraphql<T>(query: string, variables: Record<string, unknown> = {}): Promise<{ data: T | null; errors: Array<{ message: string }> }> {
+export async function adminGraphql<T>(query: string, variables: Record<string, unknown> = {}, opts: { freshToken?: boolean } = {}): Promise<{ data: T | null; errors: Array<{ message: string }> }> {
   const s = settings()
   for (let attempt = 0; attempt < 2; attempt++) {
-    const token = await accessToken(attempt > 0)
+    const token = await accessToken(attempt > 0 || !!opts.freshToken)
     const res = await fetch(`https://${shopHost()}/admin/api/${s.shopApiVersion}/graphql.json`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'application/json', 'X-Shopify-Access-Token': token },
@@ -62,5 +65,8 @@ export async function adminGraphql<T>(query: string, variables: Record<string, u
   }
   throw new ShopifyError(401, 'Admin API unauthorized')
 }
+
+/** How old this instance's token is (ms); Infinity when it has none. */
+export const tokenAge = () => (cached && !settings().shopAdminToken ? Date.now() - cached.at : Infinity)
 
 export function _resetShopifyToken() { cached = null }

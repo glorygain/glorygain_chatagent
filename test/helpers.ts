@@ -29,7 +29,7 @@ export const KNOWLEDGE = {
 
 export type Call = { url: string; init: RequestInit & { body?: unknown } }
 export const calls: Call[] = []
-export const state = { emailRedacted: false, tokenRequests: 0, elevenHang: false, noContentScopes: false }
+export const state = { emailRedacted: false, tokenRequests: 0, elevenHang: false, noContentScopes: false, staleFirstToken: false }
 
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } })
 const sse = (events: unknown[]) => new Response(events.map((e) => `event: x\ndata: ${JSON.stringify(e)}\n\n`).join(''), { headers: { 'content-type': 'text/event-stream' } })
@@ -83,12 +83,13 @@ export function installFetchMock() {
   globalThis.fetch = (async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const url = String(input instanceof Request ? input.url : input)
     calls.push({ url, init })
-    if (url === 'https://glorygain.myshopify.com/admin/oauth/access_token') { state.tokenRequests++; return json({ access_token: 'shpat_test_token', scope: 'read_orders', expires_in: 86399 }) }
+    if (url === 'https://glorygain.myshopify.com/admin/oauth/access_token') { state.tokenRequests++; return json({ access_token: state.staleFirstToken && state.tokenRequests === 1 ? 'shpat_stale' : 'shpat_test_token', scope: 'read_orders', expires_in: 86399 }) }
     if (url.startsWith('https://glorygain.myshopify.com/admin/api/')) {
       const b = JSON.parse(String(init.body))
       if (b.query.includes('OrderLookup')) {
         const match = /"#?(\w+)"/.exec(b.variables.q)?.[1]
-        const nodes = match === '1001' ? [{ ...ORDER, email: state.emailRedacted ? null : ORDER.email }] : []
+        const stale = (init.headers as Record<string, string>)['X-Shopify-Access-Token'] === 'shpat_stale'   // issued before read_all_orders
+        const nodes = match === '1001' && !stale ? [{ ...ORDER, email: state.emailRedacted ? null : ORDER.email }] : []
         return json({ data: { orders: { nodes } }, ...(state.emailRedacted ? { errors: [{ message: 'This app is not approved to use the email field.' }] } : {}) })
       }
       if (b.query.includes('KnowledgeShop')) return json({ data: { shop: KNOWLEDGE.shop, collections: KNOWLEDGE.collections } })

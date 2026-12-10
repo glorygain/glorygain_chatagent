@@ -1,4 +1,4 @@
-import { adminGraphql, shopifyConfigured } from './shopify'
+import { adminGraphql, shopifyConfigured, tokenAge } from './shopify'
 import { currentCount, overLimit } from './limit'
 import { spokenEmail } from './spoken-email'
 
@@ -152,8 +152,14 @@ export async function lookupOrder(input: { order_number?: unknown; email?: unkno
   // then BOTH must match below. EMAIL_RE allows no quotes or backslashes, so the values cannot break out of the query.
   const q = [email ? `email:"${email}"` : '', `name:"#${digits}"`, `name:"${digits}"`, num !== digits && num !== `#${digits}` ? `name:"${num}"` : ''].filter(Boolean).join(' OR ')
   let data
-  try { ({ data } = await adminGraphql<{ orders: { nodes: OrderNode[] } }>(ORDER_QUERY, { q })) }
-  catch (e) { console.error('[orders] lookup failed:', (e as Error).message); return { verified: false, reason: 'unavailable', message: 'The order system is not reachable right now. Offer to have the support team follow up.' } }
+  try {
+    ({ data } = await adminGraphql<{ orders: { nodes: OrderNode[] } }>(ORDER_QUERY, { q }))
+    // Nothing found with a token issued over 10 minutes ago: it may predate a newly approved scope (read_all_orders shows orders
+    // older than 60 days). Ask once more with a new token. Throttled by the token's age, so guessing cannot flood Shopify.
+    if (!(data?.orders?.nodes ?? []).some((o) => orderDigits(o.name) === digits) && tokenAge() > 600_000) {
+      ({ data } = await adminGraphql<{ orders: { nodes: OrderNode[] } }>(ORDER_QUERY, { q }, { freshToken: true }))
+    }
+  } catch (e) { console.error('[orders] lookup failed:', (e as Error).message); return { verified: false, reason: 'unavailable', message: 'The order system is not reachable right now. Offer to have the support team follow up.' } }
 
   const candidates = (data?.orders?.nodes ?? []).filter((o) => orderDigits(o.name) === digits)
   if (!emailRequired) {
