@@ -21,7 +21,15 @@ export function greetingToSpeech(html: string) {
 }
 const agentName = (title: string) => { const t = title.trim(); return !t ? 'Assistant' : t === t.toUpperCase() ? t.charAt(0) + t.slice(1).toLowerCase() : t }
 
+export const AZURE_REGION_RE = /^[a-z][a-z0-9]{2,30}$/
+// e.g. en-US-AvaMultilingualNeural, en-GB-SoniaNeural, en-US-Ava:DragonHDLatestNeural
+export const AZURE_VOICE_RE = /^[a-z]{2,3}-[A-Za-z0-9]{2,8}(-[A-Za-z0-9]{2,8})?-[A-Za-z0-9:]{2,60}Neural$/
 export const PUBLIC_KEY_RE = /^pk_[A-Za-z0-9_-]{10,40}$/
+
+function voiceProvider(): 'browser' | 'elevenlabs' | 'azure' {
+  const v = env('VOICE_PROVIDER', 'browser').toLowerCase()
+  return v === 'elevenlabs' || v === 'azure' ? v : 'browser'
+}
 
 export function settings() {
   const businessName = env('BUSINESS_NAME', 'GloryGain')
@@ -39,8 +47,12 @@ export function settings() {
     sttLanguage: env('STT_LANGUAGE'),
     ttsVoice: env('ELEVENLABS_VOICE_ID'),
     // browser (default, free): the visitor's own browser listens and speaks; no voice API is called.
-    // elevenlabs: premium server voice; the browser voice still takes over whenever it is slow or fails.
-    voiceProvider: env('VOICE_PROVIDER', 'browser').toLowerCase() === 'elevenlabs' ? 'elevenlabs' as const : 'browser' as const,
+    // azure: natural Microsoft neural voice speaks (free F0 tier available); the browser still listens, for free.
+    // elevenlabs: premium server voice and server speech-to-text.
+    // With azure or elevenlabs, the browser voice still takes over whenever the server voice is slow or fails.
+    voiceProvider: voiceProvider(),
+    azureRegion: env('AZURE_SPEECH_REGION').toLowerCase().replace(/\s+/g, ''),
+    azureVoice: env('AZURE_VOICE', 'en-US-AvaMultilingualNeural'),
     ttsTimeoutMs: Math.min(15000, Math.max(1500, num('TTS_TIMEOUT_MS', 3000))),
     rateLimit: num('RATE_LIMIT_PER_MINUTE', 20),
     // Shopify (orders + live store knowledge). Secrets are read only on the server.
@@ -61,10 +73,16 @@ export function settings() {
 }
 
 /** The exact public config object the widget script reads (same shape as the dashboard platform's /config endpoint). */
-/** True only when the premium server voice is chosen AND fully configured. */
+/** True only when a server voice (ElevenLabs or Azure) is chosen AND fully configured. */
 export function serverVoiceReady(): boolean {
   const s = settings()
+  if (s.voiceProvider === 'azure') return !!(process.env.AZURE_SPEECH_KEY ?? '').trim() && AZURE_REGION_RE.test(s.azureRegion) && AZURE_VOICE_RE.test(s.azureVoice)
   return s.voiceProvider === 'elevenlabs' && !!(process.env.ELEVENLABS_API_KEY ?? '').trim() && /^[A-Za-z0-9]{10,40}$/.test(s.ttsVoice.trim())
+}
+
+/** True only when the server can transcribe speech (ElevenLabs). Azure speaks only; the browser listens. */
+export function serverSttReady(): boolean {
+  return settings().voiceProvider === 'elevenlabs' && serverVoiceReady()
 }
 
 /** baseUrl = this app's public origin, so the default logo resolves on the store's pages too. */
@@ -122,7 +140,7 @@ export function publicConfig(baseUrl = '') {
     language: s.sttLanguage,
     voiceEnabled: s.voiceEnabled,
     serverVoice: serverVoiceReady(), // false: the widget uses the browser voice straight away, without asking the server
-    serverStt: serverVoiceReady(),   // false: never record audio for the server; browsers without speech recognition get chat only
+    serverStt: serverSttReady(),     // false: never record audio for the server; browsers without speech recognition get chat only
     chatEnabled: s.chatEnabled,
     phrases: WIDGET_PHRASES,
   }

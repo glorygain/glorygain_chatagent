@@ -29,7 +29,7 @@ glorygain-assistant/
 ├── lib/shopify.ts                Shopify Admin API client (client-credentials token, auto-renewed)
 ├── lib/store-knowledge.ts        live products + policies
 ├── lib/default-prompt.ts         the assistant's support instructions; edit freely
-├── test/                         npm test: 19 tests incl. end-to-end turns with Shopify/Claude mocked
+├── test/                         npm test: 24 tests incl. end-to-end turns with Shopify/Claude mocked
 └── .env.example                  every setting, documented
 ```
 
@@ -97,6 +97,7 @@ Place a test order, then ask in Chat: *"Where is my order #1234? My email is …
 | Setting | What happens |
 |---|---|
 | `VOICE_PROVIDER=browser` (default, **free**) | The browser listens and speaks. The server never calls a voice API, so speech starts as soon as the text arrives (measured: about 10 ms). |
+| `VOICE_PROVIDER=azure` (optional, **free tier**) | Natural Microsoft neural voice for every visitor (about 0.5 million characters a month free, roughly 2,000 spoken replies). The browser still listens, for free. Needs `AZURE_SPEECH_KEY` and `AZURE_SPEECH_REGION`; `AZURE_VOICE` picks the voice. |
 | `VOICE_PROVIDER=elevenlabs` (optional, paid) | Natural ElevenLabs voice. Needs `ELEVENLABS_API_KEY` and `ELEVENLABS_VOICE_ID`. |
 
 If the premium voice misbehaves, the browser voice takes over. These timings were measured in a browser:
@@ -110,6 +111,14 @@ If the premium voice misbehaves, the browser voice takes over. These timings wer
 | Browser has no speech voices at all | Text still appears; the voice-mode animation runs without sound |
 
 `WIDGET_BROWSER_VOICE` picks the browser voice: `auto` (the best natural-sounding voice on the device), `female|en-US`, `male|en-US`, or a voice name. How it sounds depends on the device; Safari, Edge and Chrome include good natural voices.
+
+### Natural voice for free with Azure
+1. portal.azure.com → **Create a resource** → search **Speech** → **Create**. Pricing tier: **Free F0**. Pick a region near your customers (e.g. *East US*).
+2. Open the resource → **Keys and Endpoint**: copy **KEY 1** and **Location/Region** (e.g. `eastus`).
+3. Vercel → Environment Variables (Production + Preview, Sensitive for the key): `VOICE_PROVIDER=azure`, `AZURE_SPEECH_KEY=…`, `AZURE_SPEECH_REGION=eastus`, optionally `AZURE_VOICE=en-US-JennyNeural` → **Redeploy**.
+4. `/api/health` should show `"voice":{"provider":"azure","premiumReady":true,…}`.
+
+If the free quota runs out, the key is wrong or Azure is slow, the reply is still shown and the browser voice speaks it (same fallback as above). Listen to the voices in Azure's *Speech Studio → Voice Gallery*.
 
 ## Voice animation: the GloryGain Volt ring
 
@@ -134,7 +143,7 @@ On the Voice screen, a ring of 72 bars in your brand gold (#E8B04B) surrounds yo
 Your logo is the original GloryGain icon at full quality (550×416, transparent), loaded from your store's own logo file through Shopify's image server, which crops out just the icon (`HQ_LOGO_URL` in `lib/brand-icon.ts`). It appears in the header, on the launcher button, as the assistant's chat avatar and in the middle of the voice ring, with no tile, circle or background behind it. If that image can't load, the widget automatically uses the small copy in `public/brand/glorygain-icon.webp`. If you ever replace the logo file in Shopify, update the crop numbers in `lib/brand-icon.ts`, or set `WIDGET_LOGO_URL` to a file of the icon on its own.
 
 ## Keys: where they live
-All keys live only in Vercel environment variables: Anthropic, ElevenLabs (if used), the Shopify client secret, Resend, the signing secret, and the admin token. The Shopify access token is created on the server and kept in memory. The browser gets the public `data-key` and the look settings, nothing else (a test checks this).
+All keys live only in Vercel environment variables: Anthropic, Azure Speech or ElevenLabs (if used), the Shopify client secret, Resend, the signing secret, and the admin token. The Shopify access token is created on the server and kept in memory. The browser gets the public `data-key` and the look settings, nothing else (a test checks this).
 
 Also set spend limits in the Anthropic and ElevenLabs consoles, and rotate keys every ~90 days. Rotating the Shopify client secret in the Dev Dashboard immediately invalidates old tokens.
 
@@ -143,6 +152,6 @@ Also set spend limits in the Anthropic and ElevenLabs consoles, and rotate keys 
 npm install
 cp .env.example .env.local   # fill in
 npm run dev                  # http://localhost:3000
-npm test                     # 19 tests
+npm test                     # 24 tests
 npm run build
 ```

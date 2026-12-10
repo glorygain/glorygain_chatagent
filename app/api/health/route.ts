@@ -1,5 +1,5 @@
 import { timingSafeEqual } from 'node:crypto'
-import { serverVoiceReady, settings } from '@/lib/config'
+import { serverSttReady, serverVoiceReady, settings } from '@/lib/config'
 import { adminGraphql, shopifyConfigured } from '@/lib/shopify'
 import { storeKnowledge } from '@/lib/store-knowledge'
 
@@ -25,7 +25,12 @@ export async function GET(req: Request) {
   const out: Record<string, unknown> = {
     widgetKey: !!s.widgetKey && /^pk_[A-Za-z0-9_-]{10,40}$/.test(s.widgetKey),
     anthropicKey: env('ANTHROPIC_API_KEY'),
-    voice: { provider: s.voiceProvider, premiumReady: serverVoiceReady(), elevenlabsKey: env('ELEVENLABS_API_KEY'), voiceId: !!s.ttsVoice },
+    voice: {
+      provider: s.voiceProvider, premiumReady: serverVoiceReady(), serverListening: serverSttReady(),
+      ...(s.voiceProvider === 'azure'
+        ? { azureKey: env('AZURE_SPEECH_KEY'), azureRegion: s.azureRegion || null, azureVoice: s.azureVoice }
+        : { elevenlabsKey: env('ELEVENLABS_API_KEY'), voiceId: !!s.ttsVoice }),
+    },
     signingSecret: (process.env.WIDGET_SIGNING_SECRET ?? '').length >= 32,
     allowedDomains: s.allowedDomains,
     leads: { mode: s.leadMode, webhook: env('LEAD_WEBHOOK_URL'), email: env('RESEND_API_KEY') && env('LEAD_EMAIL_TO') && env('LEAD_EMAIL_FROM') },

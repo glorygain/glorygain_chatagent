@@ -8,10 +8,11 @@ import { GET as health } from '@/app/api/health/route'
 import { _resetLimits } from '@/lib/limit'
 import { _resetShopifyToken } from '@/lib/shopify'
 import { _resetKnowledge } from '@/lib/store-knowledge'
+import { _resetVoice } from '@/lib/voice'
 
 const KEY = 'pk_glorygain_test_1234'
 const ctx = { params: Promise.resolve({ key: KEY }) }
-beforeEach(() => { baseEnv(); installFetchMock(); _resetLimits(); _resetShopifyToken(); _resetKnowledge() })
+beforeEach(() => { baseEnv(); installFetchMock(); _resetLimits(); _resetShopifyToken(); _resetKnowledge(); _resetVoice() })
 
 function req(fields: Record<string, string>, stream = true, origin = 'https://glorygain.com') {
   const fd = new FormData(); for (const [k, v] of Object.entries(fields)) fd.append(k, v)
@@ -91,6 +92,66 @@ test('PREMIUM voice hanging: gives up after TTS_TIMEOUT_MS once, then the rest o
   } finally { clearInterval(keepAlive); state.elevenHang = false; delete process.env.VOICE_PROVIDER; delete process.env.TTS_TIMEOUT_MS }
 })
 
+const AZURE = { VOICE_PROVIDER: 'azure', AZURE_SPEECH_KEY: 'az_test_key', AZURE_SPEECH_REGION: 'eastus', AZURE_VOICE: 'en-US-AvaMultilingualNeural' }
+function withEnv(extra: Record<string, string>) { Object.assign(process.env, extra); return () => { for (const k of Object.keys(extra)) delete process.env[k] } }
+
+test('AZURE voice (VOICE_PROVIDER=azure): mp3 per sentence from Azure, no ElevenLabs, browser keeps listening', async () => {
+  const restore = withEnv(AZURE)
+  try {
+    const ev = await events(await turn(req({ text: 'order 1001 email jane.doe@example.com <b>&</b>', mode: 'voice', speak: '1', history: '[]' }), ctx))
+    const sentences = ev.filter((e) => e.t === 'sentence')
+    assert.ok(sentences.length >= 2)
+    assert.ok(sentences.every((x) => x.mime === 'audio/mpeg' && x.audio))
+    assert.equal(ev.find((e) => e.t === 'done').voice, 'server')
+    const az = calls.filter((c) => c.url === 'https://eastus.tts.speech.microsoft.com/cognitiveservices/v1')
+    assert.equal(az.length, sentences.length)
+    const ssml = String(az[0].init.body)
+    assert.match(ssml, /^<speak version="1\.0" xmlns="http:\/\/www\.w3\.org\/2001\/10\/synthesis" xml:lang="en-US"><voice name="en-US-AvaMultilingualNeural">/)
+    assert.ok(!ssml.includes('az_test_key'))
+    assert.equal(calls.filter((c) => c.url.includes('elevenlabs')).length, 0)
+    const c = await (await config(new Request(`https://assistant.vercel.app/api/widget/${KEY}/config`, { headers: { origin: 'https://glorygain.com' } }), ctx)).json()
+    assert.equal(c.serverVoice, true); assert.equal(c.serverStt, false)
+  } finally { restore() }
+})
+
+test('AZURE voice: text is XML-escaped so a reply cannot inject SSML', async () => {
+  const { synthesizeAzure } = await import('@/lib/voice')
+  await synthesizeAzure({ region: 'eastus', voice: 'en-US-AvaMultilingualNeural', text: 'Tom & Jerry <break time="9s"/> "quoted"', apiKey: 'az_test_key' })
+  const body = String(calls[calls.length - 1].init.body)
+  assert.match(body, /Tom &amp; Jerry &lt;break time=&quot;9s&quot;\/&gt; &quot;quoted&quot;/)
+  await assert.rejects(synthesizeAzure({ region: 'eastus', voice: 'x"/><evil', text: 'hi', apiKey: 'az_test_key' }), /valid Azure voice/)
+  await assert.rejects(synthesizeAzure({ region: 'evil.com/x', voice: 'en-US-AvaMultilingualNeural', text: 'hi', apiKey: 'az_test_key' }), /valid Azure region/)
+})
+
+test('AZURE voice: /speak returns the greeting as mp3; recorded audio still gets "please type" (no server STT)', async () => {
+  const restore = withEnv(AZURE)
+  try {
+    const sp = await speak(new Request(`https://assistant.vercel.app/api/widget/${KEY}/speak`, { method: 'POST', body: JSON.stringify({ phrase: 'greeting' }), headers: { origin: 'https://glorygain.com', 'content-type': 'application/json' } }), ctx)
+    assert.equal(sp.status, 200); assert.equal(sp.headers.get('content-type'), 'audio/mpeg')
+    const fd = new FormData(); fd.append('audio', new Blob([new Uint8Array(3000)], { type: 'audio/webm' }), 'a.webm'); fd.append('mode', 'voice')
+    const res = await turn(new Request(`https://assistant.vercel.app/api/widget/${KEY}/turn`, { method: 'POST', body: fd, headers: { origin: 'https://glorygain.com' } }), ctx)
+    assert.equal(res.status, 422)
+  } finally { restore() }
+})
+
+test('AZURE voice with a wrong key: reply still arrives, every sentence falls back to the browser voice', async () => {
+  const restore = withEnv({ ...AZURE, AZURE_SPEECH_KEY: 'wrong' })
+  try {
+    const ev = await events(await turn(req({ text: 'order 1001 email jane.doe@example.com', mode: 'voice', speak: '1', history: '[]' }), ctx))
+    assert.ok(ev.filter((e) => e.t === 'sentence').every((x) => x.audio === null))
+    const done = ev.find((e) => e.t === 'done')
+    assert.equal(done.voice, 'browser'); assert.equal(done.voiceNote, 'tts_401'); assert.match(done.reply, /#1001/)
+  } finally { restore() }
+})
+
+test('AZURE voice half-configured (no region): treated as the free browser voice', async () => {
+  const restore = withEnv({ ...AZURE, AZURE_SPEECH_REGION: '' })
+  try {
+    const c = await (await config(new Request(`https://assistant.vercel.app/api/widget/${KEY}/config`, { headers: { origin: 'https://glorygain.com' } }), ctx)).json()
+    assert.equal(c.serverVoice, false)
+  } finally { restore() }
+})
+
 test('wrong email -> no order data leaks', async () => {
   const ev = await events(await turn(req({ text: 'order #1001, email bad@guess.com', mode: 'text', speak: '0' }), ctx))
   const done = ev.find((e) => e.t === 'done')
@@ -122,7 +183,7 @@ test('other websites are refused; keys never appear in responses', async () => {
   assert.match(cfg.logoUrl, /^https:\/\/glorygain\.com\/cdn\/shop\/files\/Glorygain_natural_wellness_golden_logo\.png\?crop=region&crop_left=24&crop_top=144&crop_width=550&crop_height=416$/); assert.equal(cfg.logoFallbackUrl, 'https://assistant.vercel.app/brand/glorygain-icon.webp'); assert.equal(cfg.logoPlain, true); assert.equal(cfg.iconUrls.visualizer, cfg.logoUrl)
   assert.equal(cfg.voiceAnimation, 'volt'); assert.equal(cfg.voiceDiscColor, 'none'); assert.equal(cfg.accent, '#E8B04B'); assert.equal(cfg.closeButtonColor, '#E8B04B')
   assert.equal(cfg.voiceIconPath, '')
-  for (const secret of ['sk-ant-test-key', 'el_test_key', 'shpss_secret', 'shpat_test_token', 'x'.repeat(40)]) assert.ok(!body.includes(secret))
+  for (const secret of ['sk-ant-test-key', 'el_test_key', 'az_test_key', 'shpss_secret', 'shpat_test_token', 'x'.repeat(40)]) assert.ok(!body.includes(secret))
 })
 
 test('/api/health: hidden without ADMIN_TOKEN, reports setup with it', async () => {

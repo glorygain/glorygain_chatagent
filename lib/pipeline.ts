@@ -3,8 +3,8 @@ import type { ToolDef, ToolRunner } from './llm'
 import { sanitizeHistory } from './history'
 import { SentenceSplitter } from './speech-chunks'
 import { complete, completeStream } from './llm'
-import { synthesize, transcribe } from './voice'
-import { serverVoiceReady } from './config'
+import { serverSpeak, transcribe } from './voice'
+import { serverSttReady, serverVoiceReady } from './config'
 
 /** Audio sent for transcription while the server has no speech-to-text (free browser-voice setup). */
 export class SttUnavailableError extends Error { constructor() { super('server speech-to-text is off') } }
@@ -35,7 +35,7 @@ async function understand(input: TurnInput) {
   const s = settings()
   let userText = (input.text ?? '').trim().slice(0, 1000)
   if (!userText && input.audio) {
-    if (!serverVoiceReady()) throw new SttUnavailableError()
+    if (!serverSttReady()) throw new SttUnavailableError()
     userText = await transcribe({ model: s.sttModel, language: s.sttLanguage, audio: input.audio, apiKey: key('elevenlabs') })
   }
   if (!userText) throw new EmptyInputError()
@@ -50,7 +50,7 @@ export async function runTurn(input: TurnInput, reference?: string): Promise<Tur
   const reply = withContactHandoff(generated, userText, history)
   let audio: Buffer = Buffer.alloc(0), mime = 'application/octet-stream'
   if (input.speak !== false && serverVoiceReady()) {
-    try { const sp = await synthesize({ model: s.ttsModel, voice: s.ttsVoice, text: reply, apiKey: key('elevenlabs'), timeoutMs: s.ttsTimeoutMs }); audio = sp.audio; mime = sp.mime } catch { /* the widget falls back to the browser voice */ }
+    try { const sp = await serverSpeak(reply); audio = sp.audio; mime = sp.mime } catch { /* the widget falls back to the browser voice */ }
   }
   return { transcript: userText, reply, contactRequested: containsContactHandoff(reply), audio, mime }
 }
@@ -68,16 +68,14 @@ export async function runTurnStream(input: TurnInput, reference: string | undefi
   const history = sanitizeHistory(input.history)
 
   let voiceNote = ''
-  let ttsKey: string | null = null
   const premium = input.speak !== false && serverVoiceReady()          // free setup: no server voice, nothing to wait for
-  if (premium) ttsKey = key('elevenlabs')
   let serverVoice = premium
   let chain: Promise<void> = Promise.resolve()
   let index = 0
   const speakChunk = (text: string) => {
     const i = index++
-    const job = serverVoice && ttsKey
-      ? synthesize({ model: s.ttsModel, voice: s.ttsVoice, text, apiKey: ttsKey, timeoutMs: s.ttsTimeoutMs }).catch((err) => {
+    const job = serverVoice
+      ? serverSpeak(text).catch((err) => {
           serverVoice = false
           voiceNote = err instanceof Error && 'status' in err ? `tts_${String((err as { status: unknown }).status)}` : 'tts_error'
           return null

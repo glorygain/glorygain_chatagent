@@ -85,6 +85,10 @@ export function installFetchMock() {
       })
       return new Response(new Uint8Array(4096).fill(7), { headers: { 'content-type': 'audio/mpeg' } }) // not real mp3: exercises the widget's fallback
     }
+    if (/^https:\/\/[a-z0-9]+\.tts\.speech\.microsoft\.com\/cognitiveservices\/v1$/.test(url)) {
+      if ((init.headers as Record<string, string>)['Ocp-Apim-Subscription-Key'] !== 'az_test_key') return new Response('', { status: 401 })
+      return new Response(new Uint8Array(2048).fill(9), { headers: { 'content-type': 'audio/mpeg' } })
+    }
     if (url.startsWith('https://fonts.googleapis.com')) return new Response('')
     throw new Error('unexpected fetch ' + url)
   }) as typeof fetch
