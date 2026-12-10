@@ -4,15 +4,16 @@ import { installFetchMock, baseEnv, state, calls } from './helpers'
 import { lookupOrder, normalizeEmail, normalizeOrderNumber } from '@/lib/orders'
 import { _resetLimits } from '@/lib/limit'
 import { _resetShopifyToken } from '@/lib/shopify'
-import { formatKnowledge, _resetKnowledge, storeKnowledge } from '@/lib/store-knowledge'
-import { KNOWLEDGE } from './helpers'
+import { knowledgeInfo, _resetKnowledge, storeKnowledge } from '@/lib/store-knowledge'
 
 beforeEach(() => { baseEnv(); installFetchMock(); _resetLimits(); _resetShopifyToken(); _resetKnowledge(); state.emailRedacted = false; state.tokenRequests = 0 })
 
 test('normalizes spoken / typed details', () => {
-  assert.equal(normalizeOrderNumber(' order #1001 '), '1001')
+  assert.equal(normalizeOrderNumber(' order #1001 '), '#1001')
   assert.equal(normalizeOrderNumber('No. 1001'), '1001')
+  assert.equal(normalizeOrderNumber('gg#1063'), 'GG#1063')
   assert.equal(normalizeEmail('Jane dot Doe at Example dot com'), 'jane.doe@example.com')
+  assert.equal(normalizeEmail('Z Z d i r e c t i o n xxx at the rate gmail.com'), 'zzdirectionxxx@gmail.com')
 })
 
 test('order number + matching email (any case) -> verified summary, no address/phone/payment', async () => {
@@ -66,10 +67,56 @@ test('token is cached between lookups', async () => {
   assert.equal(state.tokenRequests, 1)
 })
 
-test('store knowledge: live products + chosen policies, privacy policy left out', async () => {
-  const t = formatKnowledge(KNOWLEDGE as never)
-  assert.match(t, /GloryGain Maca Root Capsules \| https:\/\/glorygain\.com\/products\/organic-maca-root-powder-capsules \| options: Buy 1 Bottle 29\.95 \(was 49\.95\)/)
+test('store knowledge: products (full details), collections, pages, articles and chosen policies; privacy left out', async () => {
+  const t = await storeKnowledge()
+  assert.match(t, /### GloryGain Maca Root Capsules\nURL: https:\/\/glorygain\.com\/products\/organic-maca-root-powder-capsules\ntype: Vitamins \| brand: GloryGain \| collections: Ayurvedic Supplements \| tags: maca, energy\nOptions: Bundle: Buy 1 Bottle, Buy 2 Get 1 Free\nPrices \(USD\): Buy 1 Bottle 29\.95 \(was 49\.95\); Buy 2 Get 1 Free 59\.90 SOLD OUT\nThree colors of maca\./)
+  assert.match(t, /COLLECTIONS \/ CATEGORIES:\n- Ayurvedic Supplements \(https:\/\/glorygain\.com\/collections\/ayurvedic\), 2 products: Natural daily support\./)
+  assert.match(t, /## FAQ \(https:\/\/glorygain\.com\/pages\/faq\)\nHow many capsules a day\?\nTake 2 capsules daily with food\./)
+  assert.match(t, /## What is maca\? \(https:\/\/glorygain\.com\/blogs\/news\/what-is-maca\)\nMaca is a Peruvian root\./)
   assert.match(t, /## Shipping\nFree US shipping\.\nProcessing 1-2 business days\./)
+  assert.match(t, /About the store: Ayurvedic supplements\./)
   assert.ok(!t.includes('privacy'))
-  assert.ok((await storeKnowledge()).includes('Maca'))
+  const info = (await knowledgeInfo())!
+  assert.deepEqual([info.products, info.collections, info.pages, info.articles, info.notes.length], [1, 1, 1, 1, 0])
+})
+
+test('store knowledge is built once and reused (no Shopify calls per question)', async () => {
+  await storeKnowledge()
+  const n = calls.length
+  for (let i = 0; i < 5; i++) await storeKnowledge()
+  assert.equal(calls.length, n)
+})
+
+test('store knowledge without the pages/blog scopes: still built, the gap is reported', async () => {
+  state.noContentScopes = true
+  try {
+    const t = await storeKnowledge()
+    assert.match(t, /Maca Root Capsules/); assert.ok(!t.includes('STORE PAGES'))
+    const info = (await knowledgeInfo())!
+    assert.equal(info.pages, null); assert.equal(info.articles, null)
+    assert.ok(info.notes.some((n) => n.includes('read_online_store_pages')))
+  } finally { state.noContentScopes = false }
+})
+
+test('order number with the store prefix (GG#1063) and spoken email still find the order', async () => {
+  const r = await lookupOrder({ order_number: 'GG#1001', email: 'jane dot doe at the rate example dot com' }, 'ip9')
+  assert.equal(r.verified, true)
+  const q = JSON.parse(String(calls.find((c) => c.url.includes('/graphql.json'))!.init.body)).variables.q
+  assert.equal(q, 'email:"jane.doe@example.com" OR name:"#1001" OR name:"1001" OR name:"GG#1001"')
+})
+
+test('spoken emails become real addresses; normal sentences and typed emails are left alone', async () => {
+  const { normalizeSpokenEmails: n } = await import('@/lib/spoken-email')
+  const v = (t: string) => n(t, { voice: true }).text
+  assert.equal(v('My order number is GG#1063 and email address is Z Z d i r e c t i o n xxx at the rate gmail.com'), 'My order number is GG#1063 and email address is zzdirectionxxx@gmail.com')
+  assert.equal(v('my email is jane dot doe at gmail dot com'), 'my email is jane.doe@gmail.com')
+  assert.equal(v('it is john underscore smith 42 at yahoo dot co dot uk please'), 'it is john_smith42@yahoo.co.uk please')
+  assert.equal(v('double t triple x at g mail dot com'), 'ttxxx@gmail.com')
+  assert.equal(v('z z direction xxx@gmail.com'), 'zzdirectionxxx@gmail.com')
+  assert.equal(v('my order is 1063 email is m a r y at the rate of hotmail dot com thank you'), 'my order is 1063 email is mary@hotmail.com thank you')
+  assert.equal(v('email: sam at outlook.com, order 1063'), 'email: sam@outlook.com, order 1063')
+  assert.equal(v('I will be at home at 5 pm.'), 'I will be at home at 5 pm.')
+  assert.equal(v('look at this product'), 'look at this product')
+  assert.equal(n('Where is order 1001? jane.doe@example.com').text, 'Where is order 1001? jane.doe@example.com')
+  assert.equal(n('contact john jane.doe@example.com').text, 'contact john jane.doe@example.com')
 })

@@ -1,7 +1,7 @@
-import { timingSafeEqual } from 'node:crypto'
+import { adminAuthorized } from '@/lib/admin-auth'
 import { serverSttReady, serverVoiceReady, settings } from '@/lib/config'
 import { adminGraphql, shopifyConfigured } from '@/lib/shopify'
-import { storeKnowledge } from '@/lib/store-knowledge'
+import { knowledgeInfo, storeKnowledge } from '@/lib/store-knowledge'
 
 export const dynamic = 'force-dynamic'
 
@@ -10,16 +10,8 @@ export const dynamic = 'force-dynamic'
  * Reports what is configured and working. Never returns secrets, customer data or order details.
  * Without ADMIN_TOKEN set, the route does not exist (404).
  */
-function authorized(req: Request): boolean {
-  const want = (process.env.ADMIN_TOKEN ?? '').trim()
-  if (want.length < 24) return false
-  const got = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '').trim()
-  const a = Buffer.from(got), b = Buffer.from(want)
-  return a.length === b.length && timingSafeEqual(a, b)
-}
-
 export async function GET(req: Request) {
-  if (!authorized(req)) return new Response('Not found', { status: 404 })
+  if (!adminAuthorized(req)) return new Response('Not found', { status: 404 })
   const s = settings()
   const env = (k: string) => !!(process.env[k] ?? '').trim()
   const out: Record<string, unknown> = {
@@ -47,9 +39,12 @@ export async function GET(req: Request) {
       shop.missingScopes = ['read_orders', 'read_all_orders', 'read_products', 'read_legal_policies'].filter((x) => !scopes.includes(x))
       const o = await adminGraphql<{ orders: { nodes: Array<{ email: string | null }> } }>('{ orders(first: 1) { nodes { email } } }')
       const hasOrder = (o.data?.orders.nodes.length ?? 0) > 0
-      shop.orderEmailReadable = !hasOrder ? 'no orders yet to test' : !!o.data!.orders.nodes[0].email && !o.errors.length
-      const k = await storeKnowledge()
-      shop.knowledge = { loaded: !!k, products: (k.match(/^- /gm) ?? []).length }
+      shop.orderEmailReadable = !hasOrder
+        ? (scopes.includes('read_all_orders') ? 'no orders yet to test' : 'no orders in the last 60 days are visible: add the read_all_orders scope to look up older orders')
+        : !!o.data!.orders.nodes[0].email && !o.errors.length
+      shop.recommendedScopes = ['read_all_orders', 'read_online_store_pages', 'read_content'].filter((x) => !scopes.includes(x))
+      await storeKnowledge()
+      shop.knowledge = await knowledgeInfo()
     } catch (e) { shop.connected = false; shop.error = (e as Error).message }
     out.shopify = { ...(out.shopify as object), ...shop }
   }

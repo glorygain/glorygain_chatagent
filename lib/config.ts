@@ -12,7 +12,9 @@ export const WIDGET_PHRASES = {
 export type SpeakPhrase = 'greeting' | keyof typeof WIDGET_PHRASES
 
 export const VOICE_MODE_INSTRUCTION =
-  'The visitor is talking with you out loud in voice mode, and your reply will be spoken. Reply in short, natural spoken sentences. Do not use markdown, lists, links or emojis.'
+  'The visitor is talking with you out loud in voice mode, and your reply will be spoken. Reply in short, natural spoken sentences. Do not use markdown, lists, links or emojis. ' +
+  'Their words come from speech recognition. Spoken email addresses are converted to normal addresses where possible; if an email still looks incomplete or wrong, ' +
+  'read it back spelled out ("j, a, n, e, at gmail dot com") and ask them to confirm, or suggest they type it in the chat box. Order numbers may be heard as "G G 1063" or "hash 1063": use the digits.'
 
 export function greetingToSpeech(html: string) {
   return html.replace(/<br\s*\/?>/gi, ' ').replace(/<\/(p|div)>/gi, ' ').replace(/<[^>]*>/g, '')

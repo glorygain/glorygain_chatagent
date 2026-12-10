@@ -12,7 +12,7 @@ export const LOOKUP_ORDER: ToolDef = {
   input_schema: {
     type: 'object',
     properties: {
-      order_number: { type: 'string', description: 'The order number, e.g. "1042" or "#1042".' },
+      order_number: { type: 'string', description: 'The order number as the customer gave it, e.g. "1042", "#1042" or "GG#1042".' },
       email: { type: 'string', description: 'The email address used at checkout.' },
     },
     required: ['order_number', 'email'],

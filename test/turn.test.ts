@@ -33,7 +33,7 @@ test('chat: "where is my order" -> tool call -> verified, order-specific answer 
   const second = JSON.parse(String(ant[1].init.body))
   assert.equal(second.messages[2].content[0].type, 'tool_result')
   assert.match(second.system[0].text, /BOTH the order number and the email/)
-  assert.match(second.system[1].text, /PRODUCTS \(live\)/)
+  assert.match(second.system[1].text, /PRODUCTS \(1, live from the store/)
   assert.equal(second.tools[0].name, 'lookup_order')
 })
 
@@ -194,4 +194,10 @@ test('/api/health: hidden without ADMIN_TOKEN, reports setup with it', async () 
   const r = await health(new Request('https://a/api/health', { headers: { authorization: 'Bearer ' + 'a'.repeat(32) } }))
   assert.equal(r.status, 200)
   delete process.env.ADMIN_TOKEN
+})
+
+test('voice: spoken email + prefixed order number -> clean transcript and a verified order answer', async () => {
+  const ev = await events(await turn(req({ text: 'my order number is GG#1001 and email address is j a n e dot d o e at the rate example dot com', mode: 'voice', speak: '1', history: '[]' }), ctx))
+  assert.equal(ev.find((e) => e.t === 'transcript').text, 'my order number is GG#1001 and email address is jane.doe@example.com')
+  assert.match(ev.find((e) => e.t === 'done').reply, /Your order #1001 has shipped with USPS/)
 })

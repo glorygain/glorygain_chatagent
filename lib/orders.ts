@@ -1,5 +1,6 @@
 import { adminGraphql, shopifyConfigured } from './shopify'
 import { currentCount, overLimit } from './limit'
+import { spokenEmail } from './spoken-email'
 
 /**
  * Verified order lookup. The customer must give BOTH the order number and the email used at checkout.
@@ -10,7 +11,7 @@ import { currentCount, overLimit } from './limit'
  */
 
 const ORDER_QUERY = `query OrderLookup($q: String!) {
-  orders(first: 5, query: $q, sortKey: CREATED_AT, reverse: true) {
+  orders(first: 25, query: $q, sortKey: CREATED_AT, reverse: true) {
     nodes {
       name email createdAt processedAt cancelledAt cancelReason closed
       displayFinancialStatus displayFulfillmentStatus returnStatus statusPageUrl
@@ -45,11 +46,15 @@ interface OrderNode {
 }
 
 export const EMAIL_RE = /^[^\s@"'\\]+@[^\s@"'\\]+\.[^\s@"'\\]{2,}$/
+/** "GG#1063", "#1063", "order no. 1063", "1063" -> "GG#1063" style (letters, digits, # and - kept). */
 export function normalizeOrderNumber(v: unknown): string {
-  return String(v ?? '').trim().replace(/^order\s*/i, '').replace(/^(no\.?|number)\s*/i, '').replace(/^#\s*/, '').replace(/\s+/g, '').toUpperCase()
+  return String(v ?? '').trim().replace(/^order\s*/i, '').replace(/^(no\.?|number|num)\s*/i, '').replace(/\s+/g, '').toUpperCase().replace(/[^A-Z0-9#-]/g, '')
 }
+/** The numeric part customers actually remember: "GG#1063" -> "1063", "#1063-2" -> "10632". */
+export const orderDigits = (v: string) => v.replace(/\D/g, '')
 export function normalizeEmail(v: unknown): string {
-  return String(v ?? '').trim().toLowerCase().replace(/\s+at\s+/g, '@').replace(/\s+dot\s+/g, '.').replace(/\s+/g, '')
+  const t = String(v ?? '').trim().toLowerCase()
+  return (t.includes('@') ? t : spokenEmail(t) ?? t).replace(/\s+/g, '')
 }
 
 const money = (m: Money) => (m ? `${Number(m.presentmentMoney.amount).toFixed(2)} ${m.presentmentMoney.currencyCode}` : null)
@@ -94,9 +99,11 @@ const NO_MATCH = { verified: false as const, reason: 'not_found_or_mismatch' as 
 
 export async function lookupOrder(input: { order_number?: unknown; email?: unknown }, visitor: string): Promise<LookupResult> {
   if (!shopifyConfigured()) return { verified: false, reason: 'unavailable', message: 'Order lookup is not connected yet. Offer to have the support team follow up.' }
+  if (!/^[A-Za-z0-9#\s.:-]{1,40}$/.test(String(input.order_number ?? '').trim())) return { verified: false, reason: 'invalid_input', message: 'Both a valid order number and the checkout email address are needed.' }
   const num = normalizeOrderNumber(input.order_number)
   const email = normalizeEmail(input.email)
-  if (!/^[A-Z0-9-]{1,30}$/.test(num) || !EMAIL_RE.test(email) || email.length > 254) {
+  const digits = orderDigits(num)
+  if (!/^[A-Z0-9#-]{1,30}$/.test(num) || !/^\d{1,15}$/.test(digits) || !EMAIL_RE.test(email) || email.length > 254) {
     return { verified: false, reason: 'invalid_input', message: 'Both a valid order number and the checkout email address are needed.' }
   }
   // Brute-force protection: after 5 wrong pairs in an hour the visitor is locked out (even a correct pair is refused),
@@ -109,13 +116,14 @@ export async function lookupOrder(input: { order_number?: unknown; email?: unkno
   }
   if (await overLimit('order-try', visitor, 12, 900)) return LOCKED
 
-  const digits = num.replace(/^#/, '')
-  const q = `name:"#${digits}" OR name:"${digits}"`
+  // Orders are found by the customer's email OR by the number (with or without the store's prefix, e.g. "GG#1063"),
+  // then BOTH must match below. EMAIL_RE allows no quotes or backslashes, so the values cannot break out of the query.
+  const q = [`email:"${email}"`, `name:"#${digits}"`, `name:"${digits}"`, num !== digits && num !== `#${digits}` ? `name:"${num}"` : ''].filter(Boolean).join(' OR ')
   let data
   try { ({ data } = await adminGraphql<{ orders: { nodes: OrderNode[] } }>(ORDER_QUERY, { q })) }
   catch (e) { console.error('[orders] lookup failed:', (e as Error).message); return { verified: false, reason: 'unavailable', message: 'The order system is not reachable right now. Offer to have the support team follow up.' } }
 
-  const candidates = (data?.orders?.nodes ?? []).filter((o) => o.name.replace(/^#/, '').toUpperCase() === digits)
+  const candidates = (data?.orders?.nodes ?? []).filter((o) => orderDigits(o.name) === digits)
   const readable = candidates.filter((o) => typeof o.email === 'string' && o.email)
   if (candidates.length && !readable.length) {
     console.error('[orders] order email is not readable: grant "Protected customer data" (email) to the app; lookups are refused until then')

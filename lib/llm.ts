@@ -9,7 +9,12 @@ export interface LlmRequest {
   tools?: ToolDef[]; runTool?: ToolRunner
 }
 
-type Block = { type: 'text'; text: string } | { type: 'tool_use'; id: string; name: string; input: Record<string, unknown> }
+type Block =
+  | { type: 'text'; text: string }
+  | { type: 'tool_use'; id: string; name: string; input: Record<string, unknown> }
+  // thinking / redacted_thinking and any other block the model returns: kept verbatim, because the API requires
+  // them to be sent back unchanged (in order) together with the tool result, or the next request is rejected.
+  | { type: string; [k: string]: unknown }
 type ApiMessage = { role: 'user' | 'assistant'; content: string | Array<Record<string, unknown>> }
 
 const BASE = 'https://api.anthropic.com/v1'
@@ -29,17 +34,20 @@ function body(req: LlmRequest, messages: ApiMessage[], toolsAllowed: boolean) {
   return b
 }
 
+type ToolUse = { type: 'tool_use'; id: string; name: string; input: Record<string, unknown> }
+const isToolUse = (b: Block | undefined): b is ToolUse => !!b && b.type === 'tool_use'
+
 async function runTools(req: LlmRequest, blocks: Block[]): Promise<ApiMessage> {
   const results = []
   for (const b of blocks) {
-    if (b.type !== 'tool_use') continue
+    if (!isToolUse(b)) continue
     let content: string
     try { content = await req.runTool!(b.name, b.input || {}) } catch (e) { content = JSON.stringify({ error: 'tool_failed' }); console.error('[tool]', b.name, (e as Error).message) }
     results.push({ type: 'tool_result', tool_use_id: b.id, content })
   }
   return { role: 'user', content: results }
 }
-const textOf = (blocks: Block[]) => blocks.filter((b) => b.type === 'text').map((b) => (b as { text: string }).text).join(' ').trim()
+const textOf = (blocks: Block[]) => blocks.filter((b) => b.type === 'text').map((b) => String((b as { text: string }).text ?? '')).join(' ').trim()
 
 export async function complete(req: LlmRequest): Promise<string> {
   const messages: ApiMessage[] = req.messages.map((m) => ({ role: m.role, content: m.content }))
@@ -88,12 +96,13 @@ export async function completeStream(req: LlmRequest, onText: (delta: string) =>
       let firstTextThisRound = true
       const handle = (line: string) => {
         if (!line.startsWith('data:')) return
-        let ev: { type?: string; index?: number; content_block?: { type: string; id?: string; name?: string; text?: string }; delta?: { type?: string; text?: string; partial_json?: string; stop_reason?: string }; error?: { message?: string } }
+        let ev: { type?: string; index?: number; content_block?: { type: string; id?: string; name?: string; text?: string }; delta?: { type?: string; text?: string; partial_json?: string; stop_reason?: string; thinking?: string; signature?: string }; error?: { message?: string } }
         try { ev = JSON.parse(line.slice(5).trim()) } catch { return }
         const i = ev.index ?? 0
         if (ev.type === 'content_block_start' && ev.content_block) {
           if (ev.content_block.type === 'tool_use') { blocks[i] = { type: 'tool_use', id: ev.content_block.id!, name: ev.content_block.name!, input: {} }; json[i] = '' }
           else if (ev.content_block.type === 'text') blocks[i] = { type: 'text', text: '' }
+          else blocks[i] = { ...(ev.content_block as Record<string, unknown>), type: ev.content_block.type } // thinking, redacted_thinking, ...
         } else if (ev.type === 'content_block_delta' && ev.delta) {
           if (ev.delta.type === 'text_delta' && ev.delta.text) {
             let t = ev.delta.text
@@ -102,9 +111,15 @@ export async function completeStream(req: LlmRequest, onText: (delta: string) =>
             const b = blocks[i]; if (b && b.type === 'text') b.text += ev.delta.text
             all += t; sent = true; onText(t)
           } else if (ev.delta.type === 'input_json_delta' && typeof ev.delta.partial_json === 'string') json[i] = (json[i] ?? '') + ev.delta.partial_json
+          else if (ev.delta.type === 'thinking_delta' || ev.delta.type === 'signature_delta') {
+            const b = blocks[i] as Record<string, unknown> | undefined
+            const field = ev.delta.type === 'thinking_delta' ? 'thinking' : 'signature'
+            const v = (ev.delta as Record<string, unknown>)[field]
+            if (b && typeof v === 'string') b[field] = String(b[field] ?? '') + v
+          }
         } else if (ev.type === 'content_block_stop') {
           const b = blocks[i]
-          if (b && b.type === 'tool_use') { try { b.input = json[i] ? JSON.parse(json[i]) : {} } catch { b.input = {} } }
+          if (isToolUse(b)) { try { b.input = json[i] ? JSON.parse(json[i]) : {} } catch { b.input = {} } }
         } else if (ev.type === 'message_delta' && ev.delta?.stop_reason) stop = ev.delta.stop_reason
         else if (ev.type === 'error') throw new ProviderError('llm', 'anthropic', 502, scrub(ev.error?.message ?? 'The stream failed.', req.apiKey))
       }

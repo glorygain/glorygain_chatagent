@@ -14,16 +14,22 @@ export const ORDER = {
 }
 
 export const KNOWLEDGE = {
-  shop: { name: 'GloryGain', email: 'support@glorygain.com', currencyCode: 'USD', primaryDomain: { url: 'https://glorygain.com' },
+  shop: { name: 'GloryGain', email: 'support@glorygain.com', description: 'Ayurvedic supplements.', currencyCode: 'USD', primaryDomain: { url: 'https://glorygain.com' },
     shopPolicies: [{ type: 'SHIPPING_POLICY', title: 'Shipping', body: '<p>Free US shipping.</p><p>Processing 1-2 business days.</p>', url: 'x' }, { type: 'PRIVACY_POLICY', title: 'Privacy', body: '<p>secret-ish long privacy</p>', url: 'y' }] },
-  products: { nodes: [{ title: 'GloryGain Maca Root Capsules', handle: 'organic-maca-root-powder-capsules', productType: 'Vitamins', onlineStoreUrl: 'https://glorygain.com/products/organic-maca-root-powder-capsules', description: 'Three colors of maca.',
+  products: { nodes: [{ title: 'GloryGain Maca Root Capsules', handle: 'organic-maca-root-powder-capsules', productType: 'Vitamins', vendor: 'GloryGain', tags: ['maca', 'energy'],
+    onlineStoreUrl: 'https://glorygain.com/products/organic-maca-root-powder-capsules', description: 'Three colors of maca.',
+    options: [{ name: 'Bundle', values: ['Buy 1 Bottle', 'Buy 2 Get 1 Free'] }],
     priceRangeV2: { minVariantPrice: { amount: '29.95', currencyCode: 'USD' }, maxVariantPrice: { amount: '89.85' } },
-    variants: { nodes: [{ title: 'Buy 1 Bottle', price: '29.95', compareAtPrice: '49.95', availableForSale: true }] } }] },
+    variants: { nodes: [{ title: 'Buy 1 Bottle', price: '29.95', compareAtPrice: '49.95', availableForSale: true }, { title: 'Buy 2 Get 1 Free', price: '59.90', compareAtPrice: null, availableForSale: false }] },
+    collections: { nodes: [{ title: 'Ayurvedic Supplements' }] } }] },
+  collections: { nodes: [{ title: 'Ayurvedic Supplements', handle: 'ayurvedic', description: 'Natural daily support.', productsCount: { count: 2 } }] },
+  pages: [{ title: 'FAQ', handle: 'faq', body: '<h2>How many capsules a day?</h2><p>Take 2 capsules daily with food.</p>' }],
+  articles: [{ title: 'What is maca?', handle: 'what-is-maca', summary: '<p>Maca is a Peruvian root.</p>', body: '<p>long</p>', blog: { handle: 'news', title: 'News' } }],
 }
 
 export type Call = { url: string; init: RequestInit & { body?: unknown } }
 export const calls: Call[] = []
-export const state = { emailRedacted: false, tokenRequests: 0, elevenHang: false }
+export const state = { emailRedacted: false, tokenRequests: 0, elevenHang: false, noContentScopes: false }
 
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } })
 const sse = (events: unknown[]) => new Response(events.map((e) => `event: x\ndata: ${JSON.stringify(e)}\n\n`).join(''), { headers: { 'content-type': 'text/event-stream' } })
@@ -33,6 +39,11 @@ function anthropic(body: { stream?: boolean; messages: Array<{ role: string; con
   const last = body.messages[body.messages.length - 1]
   let text: string, tool: { id: string; name: string; input: Record<string, string> } | null = null
   if (Array.isArray(last.content) && (last.content[0] as { type: string }).type === 'tool_result') {
+    // Like the real API (adaptive thinking is on by default): the thinking block must come back unchanged before the tool_use.
+    const prev = body.messages[body.messages.length - 2]
+    const first = Array.isArray(prev.content) ? (prev.content[0] as { type?: string; signature?: string; thinking?: string }) : null
+    if (!first || first.type !== 'thinking' || first.signature !== 'sig_test_abc' || first.thinking !== '')
+      return json({ type: 'error', error: { type: 'invalid_request_error', message: 'messages.1.content.0.type: Expected `thinking` or `redacted_thinking`, but found `tool_use`.' } }, 400)
     const r = JSON.parse((last.content[0] as { content: string }).content)
     text = r.verified
       ? `Your order ${r.order_number} has shipped with ${r.shipments[0].tracking[0].carrier}, tracking ${r.shipments[0].tracking[0].number}. It is ${r.shipments[0].status} and expected by ${r.shipments[0].estimated_delivery}.`
@@ -44,19 +55,24 @@ function anthropic(body: { stream?: boolean; messages: Array<{ role: string; con
     else text = 'I can help with that. What is your order number and the email you used at checkout?'
   }
   if (!body.stream) {
-    const content: unknown[] = [{ type: 'text', text }]
+    const content: unknown[] = [{ type: 'thinking', thinking: '', signature: 'sig_test_abc' }, { type: 'text', text }]
     if (tool) content.push({ type: 'tool_use', ...tool })
     return json({ content, stop_reason: tool ? 'tool_use' : 'end_turn' })
   }
-  const ev: unknown[] = [{ type: 'message_start', message: {} }, { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }]
-  for (const w of text.match(/\S+\s*/g) ?? []) ev.push({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: w } })
-  ev.push({ type: 'content_block_stop', index: 0 })
+  const ev: unknown[] = [{ type: 'message_start', message: {} },
+    { type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } },
+    { type: 'content_block_delta', index: 0, delta: { type: 'signature_delta', signature: 'sig_test_' } },
+    { type: 'content_block_delta', index: 0, delta: { type: 'signature_delta', signature: 'abc' } },
+    { type: 'content_block_stop', index: 0 },
+    { type: 'content_block_start', index: 1, content_block: { type: 'text', text: '' } }]
+  for (const w of text.match(/\S+\s*/g) ?? []) ev.push({ type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: w } })
+  ev.push({ type: 'content_block_stop', index: 1 })
   if (tool) {
-    ev.push({ type: 'content_block_start', index: 1, content_block: { type: 'tool_use', id: tool.id, name: tool.name, input: {} } })
+    ev.push({ type: 'content_block_start', index: 2, content_block: { type: 'tool_use', id: tool.id, name: tool.name, input: {} } })
     const js = JSON.stringify(tool.input)
-    ev.push({ type: 'content_block_delta', index: 1, delta: { type: 'input_json_delta', partial_json: js.slice(0, 10) } })
-    ev.push({ type: 'content_block_delta', index: 1, delta: { type: 'input_json_delta', partial_json: js.slice(10) } })
-    ev.push({ type: 'content_block_stop', index: 1 })
+    ev.push({ type: 'content_block_delta', index: 2, delta: { type: 'input_json_delta', partial_json: js.slice(0, 10) } })
+    ev.push({ type: 'content_block_delta', index: 2, delta: { type: 'input_json_delta', partial_json: js.slice(10) } })
+    ev.push({ type: 'content_block_stop', index: 2 })
   }
   ev.push({ type: 'message_delta', delta: { stop_reason: tool ? 'tool_use' : 'end_turn' } }, { type: 'message_stop' })
   return sse(ev)
@@ -75,7 +91,10 @@ export function installFetchMock() {
         const nodes = match === '1001' ? [{ ...ORDER, email: state.emailRedacted ? null : ORDER.email }] : []
         return json({ data: { orders: { nodes } }, ...(state.emailRedacted ? { errors: [{ message: 'This app is not approved to use the email field.' }] } : {}) })
       }
-      if (b.query.includes('StoreKnowledge')) return json({ data: KNOWLEDGE })
+      if (b.query.includes('KnowledgeShop')) return json({ data: { shop: KNOWLEDGE.shop, collections: KNOWLEDGE.collections } })
+      if (b.query.includes('KnowledgeProducts')) return json({ data: { products: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: KNOWLEDGE.products.nodes } } })
+      if (b.query.includes('KnowledgePages')) return state.noContentScopes ? json({ data: null, errors: [{ message: 'Access denied for pages field. Required access: `read_online_store_pages`' }] }) : json({ data: { pages: { nodes: KNOWLEDGE.pages } } })
+      if (b.query.includes('KnowledgeArticles')) return state.noContentScopes ? json({ data: null, errors: [{ message: 'Access denied for articles field.' }] }) : json({ data: { articles: { nodes: KNOWLEDGE.articles } } })
       return json({ data: null, errors: [{ message: 'unexpected' }] })
     }
     if (url === 'https://api.anthropic.com/v1/messages') return anthropic(JSON.parse(String(init.body)))

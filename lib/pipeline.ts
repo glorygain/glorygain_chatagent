@@ -5,6 +5,7 @@ import { SentenceSplitter } from './speech-chunks'
 import { complete, completeStream } from './llm'
 import { serverSpeak, transcribe } from './voice'
 import { serverSttReady, serverVoiceReady } from './config'
+import { normalizeSpokenEmails } from './spoken-email'
 
 /** Audio sent for transcription while the server has no speech-to-text (free browser-voice setup). */
 export class SttUnavailableError extends Error { constructor() { super('server speech-to-text is off') } }
@@ -39,7 +40,9 @@ async function understand(input: TurnInput) {
     userText = await transcribe({ model: s.sttModel, language: s.sttLanguage, audio: input.audio, apiKey: key('elevenlabs') })
   }
   if (!userText) throw new EmptyInputError()
-  return userText
+  // Spoken or dictated emails ("jane dot doe at the rate gmail.com") become real addresses, both for the model
+  // and for the transcript the widget shows.
+  return normalizeSpokenEmails(userText, { voice: input.mode === 'voice' }).text
 }
 
 export async function runTurn(input: TurnInput, reference?: string): Promise<TurnResult> {
