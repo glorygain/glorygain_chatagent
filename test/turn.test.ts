@@ -8,6 +8,7 @@ import { GET as health } from '@/app/api/health/route'
 import { _resetLimits } from '@/lib/limit'
 import { _resetShopifyToken } from '@/lib/shopify'
 import { _resetKnowledge } from '@/lib/store-knowledge'
+import { filterResult, tintFilter } from '@/lib/css-tint'
 import { _resetVoice } from '@/lib/voice'
 
 const KEY = 'pk_glorygain_test_1234'
@@ -183,6 +184,8 @@ test('other websites are refused; keys never appear in responses', async () => {
   assert.match(cfg.logoUrl, /^https:\/\/glorygain\.com\/cdn\/shop\/files\/Glorygain_natural_wellness_golden_logo\.png\?crop=region&crop_left=24&crop_top=144&crop_width=550&crop_height=416$/); assert.equal(cfg.logoFallbackUrl, 'https://assistant.vercel.app/brand/glorygain-icon.webp'); assert.equal(cfg.logoPlain, true); assert.equal(cfg.iconUrls.visualizer, cfg.logoUrl)
   assert.equal(cfg.voiceAnimation, 'volt'); assert.equal(cfg.voiceDiscColor, 'none'); assert.equal(cfg.accent, '#FED402'); assert.equal(cfg.closeButtonColor, '#FED402')
   assert.equal(cfg.voiceIconPath, '')
+  assert.equal(cfg.launcherBg, '#000000'); assert.equal(cfg.logoTint, '#FED402'); assert.match(cfg.popupText, /^We're here to help\. \| What are your questions\?$/)
+  assert.deepEqual(filterResult(cfg.logoFilter).map(Math.round).map((v, i) => Math.abs(v - [254, 212, 2][i]) <= 3), [true, true, true])
   for (const secret of ['sk-ant-test-key', 'el_test_key', 'az_test_key', 'shpss_secret', 'shpat_test_token', 'x'.repeat(40)]) assert.ok(!body.includes(secret))
 })
 
@@ -200,4 +203,13 @@ test('voice: spoken email + prefixed order number -> clean transcript and a veri
   const ev = await events(await turn(req({ text: 'my order number is GG#1001 and email address is j a n e dot d o e at the rate example dot com', mode: 'voice', speak: '1', history: '[]' }), ctx))
   assert.equal(ev.find((e) => e.t === 'transcript').text, 'my order number is GG#1001 and email address is jane.doe@example.com')
   assert.match(ev.find((e) => e.t === 'done').reply, /Your order #1001 has shipped with USPS/)
+})
+
+test('logo tint filter reproduces the chosen colour, and refuses bad input', () => {
+  for (const [hex, rgb] of [['#FED402', [254, 212, 2]], ['#3366CC', [51, 102, 204]], ['#000000', [0, 0, 0]]] as const) {
+    const got = filterResult(tintFilter(hex))
+    got.forEach((v, i) => assert.ok(Math.abs(v - rgb[i]) <= 4, `${hex}: ${got}`))
+  }
+  assert.equal(tintFilter('red; background:url(x)'), '')
+  assert.match(tintFilter('#FED402'), /^[a-z0-9()%. -]+$/)
 })

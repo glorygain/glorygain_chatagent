@@ -150,6 +150,9 @@ On the Voice screen, a ring of 72 bars in your brand yellow (#FED402) surrounds 
 | `WIDGET_SEND_BUTTON_COLOR` / `WIDGET_SEND_ICON_COLOR` | `#1A1A1A` / `#FED402` |
 | `WIDGET_MIC_COLOR` | `#000000` chat box microphone |
 | `WIDGET_BUBBLE_SHADOW` | `off` (flat bubbles) |
+| `WIDGET_LAUNCHER_BG_COLOR` | `#000000`: black tile behind the logo on the launcher button (`none` = the logo on its own) |
+| `WIDGET_LOGO_TINT` | `#FED402`: the logo in brand yellow in the launcher, header, chat and voice screen (`none` = as uploaded) |
+| `WIDGET_POPUP_TEXT` | `We're here to help. \| What are your questions?` (shown 3 s after the page loads; `\|` = new line) |
 | `WIDGET_LOGO_URL` | the high-quality GloryGain icon from your store (fallback: `public/brand/glorygain-icon.webp`) |
 
 

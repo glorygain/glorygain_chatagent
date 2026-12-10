@@ -171,7 +171,7 @@
       size: 64, pulse: 1, pulseRing: 0.6, pulsePeriod: 5,
       anim: 3,            // 0 flash, 1 rise & flick, 2 charge & launch, 3 drop through (the chosen one), 4 hop & trail
       strikeEvery: 10, strikeJitter: 0.35, firstStrike: 3, rise: 1, spark: 1, sparkSize: 1, flash: 1, dim: 0.35, unmask: 1, windup: 2,
-      bubble: 1, bubbleDelay: 6, bubbleDays: 1, speed: 1,
+      bubble: 1, bubbleDelay: 3, bubbleDays: 1, speed: 1,
     };
     var CSS_TEXT = [
       ".lb-area{position:relative;width:var(--lb-size,64px);height:var(--lb-size,64px);flex-shrink:0;letter-spacing:normal;word-spacing:normal;text-transform:none;text-indent:0;text-shadow:none;font-style:normal}",
@@ -258,15 +258,18 @@
     function create(o) {
       var lines = (o.greeting || []).filter(function (l) { return String(l).trim(); }).map(String);
       var C = palette(o.badge, o.bolt);
+      if (o.bubbleX) { C.bubbleX = o.bubbleX; C.bubbleXMark = lum(o.bubbleX) > 0.6 ? "#1A1A18" : "#FFFFFF"; }
+      var tint = /^#[0-9a-f]{6}$/i.test(o.tint || "") ? o.tint : "";                       // paint the logo in one flat colour
       var P = Object.assign({}, DEF, o.params || {});
       var side = o.side === "left" ? "left" : "right";
       var logo = o.logoUrl || "";
+      var tile = logo && o.plain && /^#[0-9a-f]{6}$/i.test(o.tile || "") ? o.tile : "";   // a solid tile behind the transparent logo
       var reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
       var destroyed = false;
 
       var style = document.createElement("style"); style.textContent = CSS_TEXT; o.root.appendChild(style);
       var area = o.parent;
-      area.classList.add("lb-area"); area.classList.toggle("left", side === "left"); area.classList.toggle("plain", !!(logo && o.plain));
+      area.classList.add("lb-area"); area.classList.toggle("left", side === "left"); area.classList.toggle("plain", !!(logo && o.plain && !tile));
       var r2 = mixc(C.ring, "#FFFFFF", 0.35);
       [["--lb-size", P.size + "px"], ["--lb-half", P.size / 2 + "px"], ["--lb-ps", String(P.pulse)], ["--lb-pp", P.pulsePeriod + "s"],
         ["--lb-r1", hex(C.ring).join(",")], ["--lb-r2", hex(r2).join(",")], ["--lb-a1", (0.7 * P.pulseRing).toFixed(3)], ["--lb-a2", (0.3 * P.pulseRing).toFixed(3)],
@@ -275,10 +278,11 @@
       var wrap = document.createElement("div"); wrap.className = "lb-wrap";
       var shadowBox = document.createElement("div"); shadowBox.className = "lb-shadow";
       var btn = document.createElement("button"); btn.type = "button"; btn.className = "lb-btn"; btn.id = "launch";
-      btn.setAttribute("aria-label", o.label); btn.setAttribute("aria-expanded", "false");
+      btn.setAttribute("aria-label", o.label); btn.setAttribute("aria-expanded", "false"); btn.title = o.label;
       var pts = BOLT.map(function (p) { return p[0] + "," + p[1]; }).join(" ");
       var art = logo && o.plain
-        ? '<g id="boltg"><image class="lb-plain" href="' + logo.replace(/&/g, "&amp;").replace(/"/g, "&quot;") + '" x="2" y="2" width="60" height="60" preserveAspectRatio="xMidYMid meet"/></g><rect id="bgf" width="64" height="64" rx="12.5" fill="#fff" opacity="0"/>'
+        ? (tile ? '<rect width="64" height="64" rx="12.5" fill="' + tile + '"/>' : "") +
+          '<g id="boltg"><image class="lb-plain" href="' + logo.replace(/&/g, "&amp;").replace(/"/g, "&quot;") + '"' + (tile ? ' x="11" y="11" width="42" height="42"' : ' x="2" y="2" width="60" height="60"') + ' preserveAspectRatio="xMidYMid meet"' + (tint ? ' filter="url(#lbt)"' : "") + '/></g><rect id="bgf" width="64" height="64" rx="12.5" fill="#fff" opacity="0"/>'
         : logo
         ? '<g clip-path="url(#bc)"><rect width="64" height="64" fill="#fff"/><image href="' + logo.replace(/&/g, "&amp;").replace(/"/g, "&quot;") + '" width="64" height="64" preserveAspectRatio="xMidYMid slice"/></g><g id="boltg"></g><rect id="bgf" width="64" height="64" rx="12.5" fill="#fff" opacity="0"/>'
         : '<rect id="bg" width="64" height="64" rx="12.5" fill="' + C.badge + '"/><rect id="bgf" width="64" height="64" rx="12.5" fill="#fff" opacity="0"/>' +
@@ -286,7 +290,8 @@
           '<g id="boltg"><g id="glowg"><g clip-path="url(#rv)"><g mask="url(#um)"><polygon id="bolt" points="' + pts + '" fill="' + C.bolt + '" stroke="' + C.bolt + '" stroke-width="0.4" stroke-linejoin="round"/></g></g></g></g></g>';
       btn.innerHTML = '<svg class="lb-art" viewBox="0 0 64 64" aria-hidden="true" focusable="false">' +
         '<defs><clipPath id="bc"><rect width="64" height="64" rx="12.5"/></clipPath><clipPath id="rv"><rect id="rvr" x="-10" y="-10" width="84" height="74"/></clipPath>' +
-        '<linearGradient id="umg" gradientUnits="userSpaceOnUse" x1="0" y1="-305" x2="0" y2="-295"><stop offset="0" stop-color="#000"/><stop offset="1" stop-color="#fff"/></linearGradient><mask id="um" maskUnits="userSpaceOnUse" x="-40" y="-40" width="144" height="144"><rect x="-40" y="-40" width="144" height="144" fill="url(#umg)"/></mask><filter id="glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur id="blur" in="SourceGraphic" stdDeviation="0" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>' +
+        '<linearGradient id="umg" gradientUnits="userSpaceOnUse" x1="0" y1="-305" x2="0" y2="-295"><stop offset="0" stop-color="#000"/><stop offset="1" stop-color="#fff"/></linearGradient><mask id="um" maskUnits="userSpaceOnUse" x="-40" y="-40" width="144" height="144"><rect x="-40" y="-40" width="144" height="144" fill="url(#umg)"/></mask><filter id="glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur id="blur" in="SourceGraphic" stdDeviation="0" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>' +
+        (tint ? '<filter id="lbt" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feFlood flood-color="' + tint + '"/><feComposite in2="SourceAlpha" operator="in"/></filter>' : "") + '</defs>' +
         art +
         '<g id="xg" opacity="0">' + (logo || o.closeBg ? '<rect width="64" height="64" rx="12.5" fill="' + (o.closeBg || "#1A1A1A") + '"/>' : "") + '<path d="M21 21l22 22M43 21 21 43" stroke="' + (o.closeBg ? onColor(o.closeBg) : logo ? "#FFFFFF" : C.bolt) + '" stroke-width="5.2" stroke-linecap="round" fill="none"/></g>' +
         '<g id="sparks" clip-path="url(#bc)"></g></svg>';
@@ -558,8 +563,11 @@
       logoUrl: safeUrl(c.logoUrl),
       closeBg: solid(c.closeButtonColor, "#FFFFFF"),
       plain: !!c.logoPlain,
-      fallback: c.logoFallbackUrl || "",   // solid background of the open launcher (the X); "" = the original look
-      greeting: String(c.popupText || "").trim() ? String(c.popupText).slice(0, 200).split("\n").slice(0, 3) : ["We\u2019re here to help.", "What\u2019s your question?"],
+      fallback: c.logoFallbackUrl || "",
+      tile: c.launcherBg || "",            // solid tile behind a transparent logo; "" = the logo on its own
+      tint: c.logoTint || "",              // the logo painted in this colour; "" = as uploaded
+      bubbleX: c.launcherBg || "",         // the pop-up's dismiss button matches the tile   // solid background of the open launcher (the X); "" = the original look
+      greeting: String(c.popupText || "").trim() ? String(c.popupText).slice(0, 200).split(/\n|\s*\|\s*/).slice(0, 3) : ["We\u2019re here to help.", "What\u2019s your question?"],
     }, extra);
   }
 
@@ -699,6 +707,7 @@
     ".msg.assistant .msg-avatar{background:var(--cw-primary);color:var(--cw-on-primary);font-family:var(--cw-head-font,'Barlow Condensed'),sans-serif;font-weight:700;font-size:21px}",
     ".msg.user .msg-avatar{background:#e8e7e2;color:var(--cw-text);font-size:15px}",
     ".msg.assistant .msg-avatar.plain{background:none;border-radius:0}.msg-avatar.plain img{width:36px;height:36px;object-fit:contain;display:block}",
+    ".avatar.plain img,.msg-avatar.plain img{filter:var(--cw-logo-filter,none)}",
     ".bubble{padding:12px 16px;border-radius:14px;font-size:var(--cw-msg-size);line-height:1.55;color:var(--cw-text);overflow-wrap:anywhere;word-wrap:break-word;box-shadow:var(--cw-bubble-shadow,var(--cw-shadow))}",
     ".msg.assistant .bubble{background:var(--cw-bot-bubble);border-bottom-left-radius:4px}",
     ".msg.user .bubble{background:var(--cw-user-bubble);color:var(--cw-on-user);border-bottom-right-radius:4px}",
@@ -895,7 +904,10 @@
       c.serverStt = raw.serverStt !== false;
       var hx = function (v) { return typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : ""; };
       c.closeButtonColor = hx(raw.closeButtonColor);
-      c.subtitleColor = hx(raw.subtitleColor);                     // optional; empty = the title colour, faded
+      c.subtitleColor = hx(raw.subtitleColor);
+      c.launcherBg = hx(raw.launcherBg);                           // optional; solid tile behind the launcher logo
+      c.logoTint = hx(raw.logoTint);                               // optional; the logo in one flat colour
+      c.logoFilter = typeof raw.logoFilter === "string" && /^[a-z0-9()%. -]{0,240}$/.test(raw.logoFilter) ? raw.logoFilter : "";   // CSS filter that paints <img> logos in logoTint                     // optional; empty = the title colour, faded
       c.sendButtonColor = hx(raw.sendButtonColor);                 // optional; empty = the header colour
       c.bubbleShadow = raw.bubbleShadow !== false;                 // false = flat message bubbles
       c.logoPlain = raw.logoPlain === true;
@@ -996,6 +1008,7 @@
       if (cfg.subtitleColor) { vars["--cw-sub-color"] = cfg.subtitleColor; vars["--cw-sub-opacity"] = "1"; }
       if (cfg.sendButtonColor) { vars["--cw-send-bg"] = cfg.sendButtonColor; vars["--cw-send-bg-hover"] = luminance(cfg.sendButtonColor) < 0.05 ? mix(cfg.sendButtonColor, "#FFFFFF", 0.14) : mix(cfg.sendButtonColor, "#000000", 0.16); }
       if (!cfg.bubbleShadow) vars["--cw-bubble-shadow"] = "none";
+      vars["--cw-logo-filter"] = cfg.logoTint && cfg.logoFilter ? cfg.logoFilter : "none";
       if (inline && opts.height) vars["--cw-inline-height"] = typeof opts.height === "number" ? opts.height + "px" : String(opts.height);
       Object.keys(vars).forEach(function (k) { rootEl.style.setProperty(k, vars[k]); });
       // Optional colours: set only when chosen, so clearing one in the dashboard falls back to the default straight away.
@@ -1084,7 +1097,7 @@
     function renderLauncher() {
       var area = $("launch-area");
       if (!area) return;
-      var key = [cfg.logoBgColor, cfg.logoColor, cfg.logoUrl, cfg.position, COPY.agent, cfg.popupText].join("|");
+      var key = [cfg.logoBgColor, cfg.logoColor, cfg.logoUrl, cfg.position, COPY.agent, cfg.popupText, cfg.launcherBg, cfg.logoTint].join("|");
       if (!badge || key !== badgeKey) {
         if (badge) badge.destroy();
         badgeKey = key;
@@ -1095,6 +1108,7 @@
       }
       badge.setOpen(isOpen);
       badge.button.setAttribute("aria-label", (isOpen ? "Close " : "Chat with ") + COPY.agent);
+      badge.button.title = isOpen ? "Close chat" : "Chat with " + COPY.agent;
     }
 
     /* ---------------------------------------------------------------- transport (the existing /api/widget endpoints) */
@@ -2393,9 +2407,20 @@
         if (url === artUrl) return;
         artUrl = url; art = null;
         if (!url) return;
-        var im = new Image(); im.onload = function () { if (artUrl === url) art = im; };
+        var im = new Image(); im.onload = function () { if (artUrl === url) art = o.tint ? tinted(im, o.tint) : im; };
         im.onerror = function () { if (artFallback && im.src !== artFallback) im.src = artFallback; };
         im.src = url;
+      }
+      // The logo in one flat colour: drawn on a canvas of its own and filled where it is opaque. Drawing a picture from another site
+      // marks that canvas as unreadable, which does not matter here: it is only ever drawn, never read back.
+      function tinted(im, color) {
+        try {
+          var c = document.createElement("canvas"), k = c.getContext("2d");
+          c.width = im.naturalWidth; c.height = im.naturalHeight;
+          k.drawImage(im, 0, 0); k.globalCompositeOperation = "source-in"; k.fillStyle = color; k.fillRect(0, 0, c.width, c.height);
+          c.naturalWidth = c.width; c.naturalHeight = c.height;
+          return c;
+        } catch (_e) { return im; }
       }
       // the voice level from the leveled feed (0..1); a perceptual curve so quiet speech still shows and loud speech doesn't clip
       function read() {
@@ -2728,7 +2753,7 @@
         vizCustom = !!(cfg.animation && cfg.animation.codeVersion);
         viz = vizCustom
           ? createSandboxedVisualizer($("voice-canvas"), { base: base, src: scriptSrc(), options: scriptOptions(), preview: !!opts.preview })
-          : cfg.voiceAnimation === "volt" ? createVoltRing($("voice-canvas"), { colors: voltColors, art: base.art, fallback: cfg.logoFallbackUrl })
+          : cfg.voiceAnimation === "volt" ? createVoltRing($("voice-canvas"), { colors: voltColors, art: base.art, fallback: cfg.logoFallbackUrl, tint: cfg.logoTint })
           : createVisualizer($("voice-canvas"), base);
       }
       return viz;

@@ -1,4 +1,5 @@
 import { BRAND, HQ_LOGO_URL } from './brand-icon'
+import { tintFilter } from './css-tint'
 import { AUTO_AGENT_PROMPT } from './default-prompt'
 
 const env = (k: string, d = '') => (process.env[k] ?? '').trim() || d
@@ -87,6 +88,8 @@ export function serverSttReady(): boolean {
   return settings().voiceProvider === 'elevenlabs' && serverVoiceReady()
 }
 
+const hexOrNone = (v: string) => (/^#[0-9a-f]{6}$/i.test(v.trim()) ? v.trim().toUpperCase() : '')
+
 /** baseUrl = this app's public origin, so the default logo resolves on the store's pages too. */
 export function publicConfig(baseUrl = '') {
   const s = settings()
@@ -125,6 +128,10 @@ export function publicConfig(baseUrl = '') {
     voiceDiscColor: env('WIDGET_VOICE_DISC_COLOR', 'none'), // none = no disc: the logo sits in the ring on its own
     voiceLogoColor: env('WIDGET_VOICE_LOGO_COLOR', BRAND),
     subtitleColor: env('WIDGET_SUBTITLE_COLOR', '#FFFFFF'),
+    // The launcher: the logo on a solid tile (none = the logo on its own), and the logo painted in one colour (none = as uploaded)
+    launcherBg: hexOrNone(env('WIDGET_LAUNCHER_BG_COLOR', '#000000')),
+    logoTint: hexOrNone(env('WIDGET_LOGO_TINT', BRAND)),
+    logoFilter: tintFilter(hexOrNone(env('WIDGET_LOGO_TINT', BRAND))),
     sendButtonColor: env('WIDGET_SEND_BUTTON_COLOR', '#1A1A1A'),
     bubbleShadow: env('WIDGET_BUBBLE_SHADOW', 'off') === 'on',
     closeButtonColor: env('WIDGET_CLOSE_BUTTON_COLOR', BRAND), // solid background of the launcher's close (X) state
@@ -134,7 +141,7 @@ export function publicConfig(baseUrl = '') {
     animation: { codeVersion: '' },
     starterIconColor: '', dictateIconColor: env('WIDGET_MIC_COLOR', '#000000'), voiceStatusColor: '', voiceFootColor: '', startFootColor: '', chatFootColor: '',
     logoColor: logo, logoBgColor: logoBg, chatIconColor: '', voiceIconColor: '', sendIconColor: env('WIDGET_SEND_ICON_COLOR', BRAND), inputColor: '',
-    popupText: env('WIDGET_POPUP_TEXT', 'Questions about your order? Ask me!'),
+    popupText: env('WIDGET_POPUP_TEXT', "We're here to help. | What are your questions?"), // | starts a new line (first line bold)
     startTitle: env('WIDGET_START_TITLE', 'Hello!'),
     startLead: env('WIDGET_START_LEAD', "I'm your GloryGain assistant, how can I help?"),
     fallbackVoice: env('WIDGET_BROWSER_VOICE', 'auto'), // auto | female|en-US | male|en-US | a voice name
